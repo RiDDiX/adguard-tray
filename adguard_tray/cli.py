@@ -56,6 +56,7 @@ _FAILURE_KEYWORDS = (
     "no userscripts matching",
     "no filters matching",
     "before filters can be enabled",
+    "annoyance filters won't be enabled due to user's choice",
     "multiple userscripts match",
 )
 
@@ -523,7 +524,7 @@ class AdGuardCLI:
     def enable_filter(self, filter_id: int) -> tuple[bool, str]:
         return self._simple(["filters", "enable", str(filter_id)], _t("Filter {} enabled", filter_id),
                             _t("Could not enable filter {}", filter_id), f"enable_filter({filter_id})",
-                            done_log=f"Filter {filter_id} enabled")
+                            stdin_data="yes\n", done_log=f"Filter {filter_id} enabled")
 
     def disable_filter(self, filter_id: int) -> tuple[bool, str]:
         return self._simple(["filters", "disable", str(filter_id)], _t("Filter {} disabled", filter_id),
@@ -705,7 +706,7 @@ class AdGuardCLI:
     def add_filter(self, filter_id: str) -> tuple[bool, str]:
         """Add an internal filter by ID or name."""
         return self._simple(["filters", "add", filter_id], _t("Filter added"), _t("Could not add filter"),
-                            f"add_filter({filter_id})")
+                            f"add_filter({filter_id})", stdin_data="yes\n")
 
     def set_filter_trusted(self, filter_id: int, trusted: bool) -> tuple[bool, str]:
         return self._simple(["filters", "set-trusted", str(filter_id), str(trusted).lower()],

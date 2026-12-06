@@ -11,6 +11,31 @@ from adguard_tray import cli
 URL = "https://github.com/redphx/better-xcloud/releases/latest/download/better-xcloud.user.js"
 
 
+@pytest.mark.parametrize("method, filter_id, action", [
+    ("enable_filter", 21, "enable"),
+    ("add_filter", "21", "add"),
+])
+def test_filter_selection_answers_annoyance_prompt(monkeypatch, method, filter_id, action):
+    calls = []
+
+    def run(args, timeout=15, stdin_data=None):
+        calls.append((args, stdin_data))
+        return (0, "Filter enabled", "") if stdin_data == "yes\n" else (
+            0, "Annoyance filters won't be enabled due to user's choice", "")
+
+    monkeypatch.setattr(cli, "_run", run)
+    ok, _ = getattr(cli.AdGuardCLI(), method)(filter_id)
+    assert ok
+    assert calls == [(["adguard-cli", "filters", action, "21"], "yes\n")]
+
+
+def test_annoyance_refusal_is_failure_even_with_zero_exit(fake_run):
+    _, result = fake_run
+    result[0] = (0, "Annoyance filters won't be enabled due to user's choice", "")
+    ok, _ = cli.AdGuardCLI().enable_filter(21)
+    assert not ok
+
+
 @pytest.fixture
 def fake_run(monkeypatch):
     calls = []
