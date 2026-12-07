@@ -29,9 +29,10 @@ def test_filter_selection_answers_annoyance_prompt(monkeypatch, method, filter_i
     assert calls == [(["adguard-cli", "filters", action, "21"], "yes\n")]
 
 
-def test_annoyance_refusal_is_failure_even_with_zero_exit(fake_run):
+@pytest.mark.parametrize("apostrophe", ["'", "\u2019"])
+def test_annoyance_refusal_is_failure_even_with_zero_exit(fake_run, apostrophe):
     _, result = fake_run
-    result[0] = (0, "Annoyance filters won't be enabled due to user's choice", "")
+    result[0] = (0, "Annoyance filters won't be enabled due to user's choice".replace("'", apostrophe), "")
     ok, _ = cli.AdGuardCLI().enable_filter(21)
     assert not ok
 

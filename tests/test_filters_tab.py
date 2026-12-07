@@ -3,24 +3,40 @@ import time
 from types import SimpleNamespace
 
 import pytest
+from PyQt6.QtCore import Qt
 from PyQt6.QtTest import QTest
 
 from adguard_tray import filters_tab, ui
-from adguard_tray.cli import FilterListResult
+from adguard_tray.cli import FilterEntry, FilterListResult
 
 
 class FakeCli:
     def __init__(self):
         noop = lambda *a, **k: (True, "")  # noqa: E731
-        self.enable_filter = self.disable_filter = self.add_filter = noop
         self.remove_filter = self.set_filter_title = noop
+        self.calls = []
+        self.result = (True, "")
+        self.groups = {}
         self.gate = None
         self.list_error = ""
+
+    def _record(self, *call):
+        self.calls.append(call)
+        return self.result
+
+    def enable_filter(self, fid):
+        return self._record("enable", fid)
+
+    def disable_filter(self, fid):
+        return self._record("disable", fid)
+
+    def add_filter(self, fid):
+        return self._record("add", fid)
 
     def get_filters(self, all_available=False):
         if self.gate:
             self.gate.wait(5)
-        return FilterListResult(error=self.list_error)
+        return FilterListResult(self.groups, error=self.list_error)
 
     def update_filters(self):
         return False, "update boom"
@@ -44,6 +60,34 @@ def wait_idle(lst, timeout=5.0):
 
 def fail(*args):
     return False, "act boom"
+
+
+def check_filter(lst, added):
+    lst.ctx.cli.groups = {"Ads": [FilterEntry(7, "Seven", False, "", is_added=added)]}
+    lst.load()
+    wait_idle(lst)
+    item = lst.tree.topLevelItem(0).child(0)
+    item.setCheckState(0, Qt.CheckState.Checked)
+    wait_idle(lst)
+    return item
+
+
+@pytest.mark.parametrize("added, call", [
+    (False, ("add", "7")),
+    (True, ("enable", 7)),
+])
+def test_checking_a_filter_adds_or_enables_it(lst, added, call):
+    check_filter(lst, added)
+    assert lst.ctx.cli.calls == [call]
+
+
+def test_failed_add_unchecks_the_filter(lst):
+    lst.ctx.cli.result = (False, "act boom")
+    item = check_filter(lst, added=False)
+    assert lst.ctx.cli.calls == [("add", "7")]
+    assert item.checkState(0) == Qt.CheckState.Unchecked
+    assert lst.banner.text.text() == lst.txt["enable_error"].format("Seven")
+    assert "act boom" in lst.banner.details.toPlainText()
 
 
 def test_failing_reload_keeps_update_error(lst):

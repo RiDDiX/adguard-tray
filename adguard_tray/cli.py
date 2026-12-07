@@ -63,7 +63,7 @@ _FAILURE_KEYWORDS = (
 
 def _is_cli_failure(*streams: str) -> bool:
     """Detect failure reported in the output (adguard-cli exits 0 on some failures)."""
-    lower = " ".join(streams).lower()
+    lower = " ".join(streams).lower().replace("\u2019", "'")
     return any(kw in lower for kw in _FAILURE_KEYWORDS)
 
 
