@@ -58,7 +58,7 @@ class NetworkTab(Page):
         self._workers: list[QThread] = []
         self._busy = False
         self._switch_pending = False
-        self._vpn_path, self._vpn = "", None
+        self._vpn = None
 
         mode_card = self.section(_t("Proxy mode"))
         mode = add_combo(mode_card, s, ("proxy_mode",), "auto", _label("Mode:"),
@@ -150,7 +150,7 @@ class NetworkTab(Page):
 
     def _vpn_checked(self, path: str, config, error: str) -> None:
         self._busy = False
-        self._vpn_path, self._vpn = path, config
+        self._vpn = config
         self.btn_vpn_install.setVisible(not path)
         if not path:
             text = _t("Not installed.")

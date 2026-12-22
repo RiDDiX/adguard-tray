@@ -11,7 +11,14 @@ from PyQt6.QtCore import QThreadPool  # noqa: E402
 from PyQt6.QtTest import QTest  # noqa: E402
 
 from adguard_tray import installer, tray, vpn, worker  # noqa: E402
-from adguard_tray.cli import AdGuardStatus, FilterListResult, StatusResult, UserscriptListResult  # noqa: E402
+from adguard_tray.cli import (  # noqa: E402
+    AdGuardStatus,
+    FilterEntry,
+    FilterListResult,
+    StatusResult,
+    UserscriptEntry,
+    UserscriptListResult,
+)
 from adguard_tray.config import Config  # noqa: E402
 
 
@@ -322,3 +329,29 @@ def test_restart_if_running_asks_the_cli_first(status, expected, restarts):
                           restart=lambda: restarted.append(1) or (False, "boom"))
     assert tray.AdGuardTray._restart_if_running(SimpleNamespace(cli=cli)) == expected
     assert len(restarted) == restarts
+
+
+@pytest.mark.parametrize("ok", [True, False])
+@pytest.mark.parametrize("kind", ["filter", "userscript"])
+def test_submenu_toggle_restarts_or_reverts(make_tray, monkeypatch, kind, ok):
+    t = make_tray()
+    QTest.qWait(20)     # the startup loaders come first
+    wait_for(lambda: not t._bg_threads)
+    calls, seen = [], []
+    monkeypatch.setattr(t, "_restart_cli_async", lambda: seen.append("restart"))
+    monkeypatch.setattr(t, "_report_error", lambda msg: seen.append((msg, threading.current_thread())))
+    setattr(t.cli, f"disable_{kind}", lambda key: calls.append((key, threading.current_thread())) or (ok, "boom"))
+    if kind == "filter":
+        key = 7
+        t._populate_filter_submenu(FilterListResult({"General": [FilterEntry(7, "Seven", True, "")]}))
+        menu = t._filter_menu
+    else:
+        key = "s"
+        t._populate_userscript_submenu(UserscriptListResult(scripts=[UserscriptEntry("s", "Script", True, "")]))
+        menu = t._us_menu
+    entry = next(a for a in menu.actions() if a.data() == key)
+    entry.trigger()
+    wait_for(lambda: seen)
+    assert [c[0] for c in calls] == [key] and calls[0][1] is not threading.main_thread()
+    assert seen == (["restart"] if ok else [("boom", threading.main_thread())])
+    assert entry.isChecked() is (not ok)

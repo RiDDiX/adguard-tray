@@ -2,96 +2,26 @@
 
 import logging
 
-from PyQt6.QtCore import Qt, QThread, pyqtSignal
+from PyQt6.QtCore import Qt, QThread
 from PyQt6.QtGui import QKeySequence, QShortcut
 from PyQt6.QtWidgets import (
     QDialog,
-    QDialogButtonBox,
     QHBoxLayout,
-    QLabel,
     QLineEdit,
     QMenu,
     QPushButton,
     QTreeWidget,
     QTreeWidgetItem,
-    QVBoxLayout,
 )
 
 from . import ui
 from .cli import UserscriptEntry, UserscriptListResult
-from .filters_tab import _URL_RE
+from .filters_tab import _UrlDialog
 from .i18n import _t
 from .manager_window import PAGE_ABOUT
-from .worker import safe_call, safe_result
+from .worker import FnWorker, ResultWorker, safe_result
 
 logger = logging.getLogger(__name__)
-
-_SCHEMES = ("http://", "https://")
-
-
-class _LoadWorker(QThread):
-    done = pyqtSignal(object)
-    def __init__(self, cli): super().__init__(); self.cli = cli
-    def run(self): self.done.emit(safe_result(self.cli.get_userscripts, UserscriptListResult))
-
-class _ToggleWorker(QThread):
-    done = pyqtSignal(bool, str, str, bool)
-    def __init__(self, cli, name, enable):
-        super().__init__(); self.cli = cli; self.name = name; self.enable = enable
-    def run(self):
-        fn = self.cli.enable_userscript if self.enable else self.cli.disable_userscript
-        ok, msg = safe_call(fn, self.name)
-        self.done.emit(ok, msg, self.name, self.enable)
-
-class _RemoveWorker(QThread):
-    done = pyqtSignal(bool, str, str)
-    def __init__(self, cli, name): super().__init__(); self.cli = cli; self.name = name
-    def run(self): self.done.emit(*safe_call(self.cli.remove_userscript, self.name), self.name)
-
-class _InstallWorker(QThread):
-    done = pyqtSignal(bool, str)
-    def __init__(self, cli, url): super().__init__(); self.cli = cli; self.url = url
-    def run(self): self.done.emit(*safe_call(self.cli.install_userscript, self.url))
-
-
-class _UrlDialog(QDialog):
-    """Asks for the script's URL. Add stays off until it is an http(s) URL, so
-    nothing typed is lost to a warning after the dialog has closed."""
-
-    def __init__(self, parent=None) -> None:
-        super().__init__(parent)
-        self.setWindowTitle(_t("Add userscript"))
-        self.setWindowFlag(Qt.WindowType.WindowContextHelpButtonHint, False)
-        lay = QVBoxLayout(self)
-        label = QLabel(_t("Userscript URL (direct .js URL):"))
-        lay.addWidget(label)
-        self.edit = QLineEdit()
-        self.edit.setMinimumWidth(440)
-        self.edit.setPlaceholderText("https://")
-        label.setBuddy(self.edit)
-        lay.addWidget(self.edit)
-        self.hint = ui.Caption(_t("URL must start with http:// or https://"), tone="warning")
-        lay.addWidget(self.hint)
-        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok
-                                   | QDialogButtonBox.StandardButton.Cancel)
-        self.ok = buttons.button(QDialogButtonBox.StandardButton.Ok)
-        self.ok.setText(_t("Add"))
-        buttons.button(QDialogButtonBox.StandardButton.Cancel).setText(_t("Cancel"))
-        buttons.accepted.connect(self.accept)
-        buttons.rejected.connect(self.reject)
-        lay.addWidget(buttons)
-        self.edit.textChanged.connect(self._check)
-        self._check()
-
-    def url(self) -> str:
-        return self.edit.text().strip()
-
-    def _check(self, *_args) -> None:
-        url = self.url().lower()
-        valid = bool(_URL_RE.match(url))
-        self.ok.setEnabled(valid)
-        # No warning while the scheme is still being typed.
-        self.hint.setVisible(bool(url) and not valid and not any(s.startswith(url) for s in _SCHEMES))
 
 
 class UserscriptsTab(ui.Page):
@@ -189,7 +119,7 @@ class UserscriptsTab(ui.Page):
     def _load(self) -> None:
         self._again = False
         self._set_busy(True)
-        w = _LoadWorker(self.cli)
+        w = ResultWorker(lambda: safe_result(self.cli.get_userscripts, UserscriptListResult))
         w.done.connect(self._on_loaded)
         self._start(w)
 
@@ -252,8 +182,9 @@ class UserscriptsTab(ui.Page):
             self.tree.itemChanged.disconnect(self._on_item_changed)
         except TypeError:
             pass
-        w = _ToggleWorker(self.cli, name, enable)
-        w.done.connect(self._on_toggle_done)
+        change = self.cli.enable_userscript if enable else self.cli.disable_userscript
+        w = FnWorker(lambda: change(name))
+        w.done.connect(lambda ok, msg: self._on_toggle_done(ok, msg, name, enable))
         self._start(w)
 
     def _on_toggle_done(self, ok: bool, msg: str, name: str, new_enabled: bool) -> None:
@@ -278,7 +209,7 @@ class UserscriptsTab(ui.Page):
     def _install(self) -> None:
         if self._busy:
             return
-        dlg = _UrlDialog(self)
+        dlg = _UrlDialog(self, _t("Add userscript"), "https://", script=True)
         accepted = dlg.exec() == QDialog.DialogCode.Accepted
         url = dlg.url()
         dlg.deleteLater()
@@ -288,7 +219,7 @@ class UserscriptsTab(ui.Page):
         self._acting = True
         self._set_busy(True)
         self.banner.show_message(_t("Installing: {}", url), "info")
-        w = _InstallWorker(self.cli, url)
+        w = FnWorker(lambda: self.cli.install_userscript(url))
         w.done.connect(self._on_install_done)
         self._start(w)
 
@@ -330,8 +261,8 @@ class UserscriptsTab(ui.Page):
             return
         self._acting = True
         self._set_busy(True)
-        w = _RemoveWorker(self.cli, name)
-        w.done.connect(self._on_remove_done)
+        w = FnWorker(lambda: self.cli.remove_userscript(name))
+        w.done.connect(lambda ok, msg: self._on_remove_done(ok, msg, name))
         self._start(w)
 
     def _on_remove_done(self, ok: bool, msg: str, name: str) -> None:

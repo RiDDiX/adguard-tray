@@ -333,27 +333,3 @@ def watcher() -> ThemeWatcher:
 
 def set_appearance(mode: str) -> None:
     watcher().set_mode(mode)
-
-
-if __name__ == "__main__":
-    import sys
-
-    from PyQt6.QtWidgets import QApplication
-    _app = QApplication(sys.argv[:1] + ["-platform", "offscreen"])
-    assert round(contrast(QColor("#000"), QColor("#fff")), 1) == 21.0
-    assert round(contrast(QColor("#777"), QColor("#fff")), 2) == 4.48
-    for dark in (False, True):
-        t = Tokens(builtin_palette(dark))
-        assert t.dark is dark
-        for tone in ("success", "warning", "danger"):
-            for surface in (t.card, t.window, t.tint[tone], t.badge[tone]):
-                assert contrast(t.tone_text[tone], surface) >= 4.5, (dark, tone)
-        assert contrast(t.secondary, t.card) >= 4.5 and contrast(t.secondary, t.sidebar) >= 4.5
-        assert contrast(t.accent, t.card) >= 3.0 and contrast(t.switch_off, t.card) >= 3.0
-    w = watcher()
-    w.set_mode("dark")
-    assert is_dark(_app.palette())
-    w.set_mode("light")
-    assert not is_dark(_app.palette())
-    w.set_mode("")
-    print("theme ok")

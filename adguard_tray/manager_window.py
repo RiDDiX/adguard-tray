@@ -121,8 +121,6 @@ class ManagerWindow(QMainWindow):
         super().__init__(parent)
         self.cli = cli
         self.config = config
-        self._on_restart = on_restart
-        self._on_status_change = on_status_change
 
         self.setWindowTitle(_t("AdGuard Tray"))
         self.setMinimumSize(900, 600)
@@ -137,7 +135,6 @@ class ManagerWindow(QMainWindow):
             navigate=self.set_current_tab, window=self,
         )
         self._defs = _pages()
-        self.page_names = [key for _, key, *_ in self._defs]
         self._pages: dict[int, QWidget] = {}
         self._rows: list[int] = []        # sidebar row → page index (-1 = header)
         self._shown_before = False

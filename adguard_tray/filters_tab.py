@@ -8,7 +8,7 @@ DNS page reuses for `adguard-cli dns filters`.
 import logging
 import re
 
-from PyQt6.QtCore import QEvent, QPoint, Qt, QThread, pyqtSignal
+from PyQt6.QtCore import QEvent, QPoint, Qt, QThread
 from PyQt6.QtGui import QKeySequence
 from PyQt6.QtWidgets import (
     QApplication,
@@ -32,7 +32,7 @@ from . import ui
 from .cli import FilterEntry, FilterListResult
 from .i18n import _t
 from .proxy_settings import PROXY_YAML, add_switch, guard, unavailable_message
-from .worker import safe_call, safe_result
+from .worker import ResultWorker, safe_call, safe_result
 
 logger = logging.getLogger(__name__)
 
@@ -57,19 +57,6 @@ def _ask(parent, title: str, label: str, text: str = "") -> str:
     value = dlg.textValue().strip()
     dlg.deleteLater()
     return value if ok else ""
-
-
-class _Worker(QThread):
-    done = pyqtSignal(object)
-
-    def __init__(self, fn) -> None:
-        super().__init__()
-        self._fn = fn
-
-    def run(self) -> None:
-        # fn is always wrapped in safe_call/safe_result: an exception leaving
-        # QThread.run() aborts the process.
-        self.done.emit(self._fn())
 
 
 class _Banner(ui.Banner):
@@ -608,7 +595,7 @@ class FilterList(QWidget):
         bar.setValue(bar.value() + dy)
 
     def _start(self, fn, callback) -> None:
-        w = _Worker(fn)
+        w = ResultWorker(fn)
         w.done.connect(callback)
         w.finished.connect(lambda: self._workers.remove(w) if w in self._workers else None)
         self._workers.append(w)
@@ -644,9 +631,11 @@ class FilterList(QWidget):
 
 class _UrlDialog(QDialog):
     """URL, optional title and (for content filters) trust. OK stays disabled
-    until the URL is usable, so a typo never costs what was typed."""
+    until the URL is usable, so a typo never costs what was typed. *script*
+    asks for a userscript instead, which has a URL only."""
 
-    def __init__(self, parent, title: str, placeholder: str, trusted_option: bool) -> None:
+    def __init__(self, parent, title: str, placeholder: str, trusted_option: bool = False,
+                 script: bool = False) -> None:
         super().__init__(parent)
         self.setWindowTitle(title)
         self.setMinimumWidth(480)
@@ -660,10 +649,15 @@ class _UrlDialog(QDialog):
         url_box.setSpacing(2)
         url_box.addWidget(self._url)
         url_box.addWidget(self._error)
-        form.addRow(_t("Filter URL:"), url_box)
+        label = QLabel(_t("Userscript URL (direct .js URL):") if script else _t("Filter URL:"))
+        label.setBuddy(self._url)
+        form.addRow(label, url_box)
         self._title = QLineEdit()
         self._title.setPlaceholderText(_t("(optional)"))
-        form.addRow(_t("Title:"), self._title)
+        if script:
+            form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapAllRows)
+        else:
+            form.addRow(_t("Title:"), self._title)
         layout.addLayout(form)
 
         self._trusted = None
@@ -676,7 +670,8 @@ class _UrlDialog(QDialog):
 
         self._buttons = QDialogButtonBox(
             QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
-        self._buttons.button(QDialogButtonBox.StandardButton.Ok).setText(_t("OK"))
+        self._buttons.button(QDialogButtonBox.StandardButton.Ok).setText(
+            _t("Add") if script else _t("OK"))
         self._buttons.button(QDialogButtonBox.StandardButton.Cancel).setText(_t("Cancel"))
         self._buttons.accepted.connect(self.accept)
         self._buttons.rejected.connect(self.reject)

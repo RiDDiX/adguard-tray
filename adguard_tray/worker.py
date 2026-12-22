@@ -65,6 +65,23 @@ class FnWorker(QThread):
         self.done.emit(*safe_call(self._fn))
 
 
+class ResultWorker(QThread):
+    """Like FnWorker, for a call that returns one object; emits done(result).
+
+    fn must be wrapped in safe_call/safe_result: an exception leaving
+    QThread.run() aborts the process.
+    """
+
+    done = pyqtSignal(object)
+
+    def __init__(self, fn) -> None:
+        super().__init__()
+        self._fn = fn
+
+    def run(self) -> None:
+        self.done.emit(self._fn())
+
+
 class _Signals(QObject):
     result = pyqtSignal(object)  # StatusResult
 

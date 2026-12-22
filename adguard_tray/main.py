@@ -226,9 +226,6 @@ def _resolve_exec() -> list[str]:
     return [sys.executable, str(script)]
 
 
-_INSTALL_CMD = "curl -fsSL https://raw.githubusercontent.com/AdguardTeam/AdGuardCLI/release/install.sh | sh -s -- -v"
-
-
 _doctor_box: QMessageBox | None = None
 
 
@@ -274,11 +271,12 @@ def _dependency_doctor(cli: AdGuardCLI) -> None:
 
     def _clicked(btn) -> None:
         # No terminal found: the command still has to reach the user.
-        opened = btn is btn_terminal and installer.open_in_terminal(installer.install_command("adguard-cli"))
+        command = installer.install_command("adguard-cli")
+        opened = btn is btn_terminal and installer.open_in_terminal(command)
         if btn is btn_copy or (btn is btn_terminal and not opened):
             clipboard = QApplication.clipboard()
             if clipboard:
-                clipboard.setText(_INSTALL_CMD)
+                clipboard.setText(command)
         # After this signal: dropping the last reference here deletes the box inside its own click.
         QTimer.singleShot(0, _forget)
 

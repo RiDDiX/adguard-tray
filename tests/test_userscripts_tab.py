@@ -5,7 +5,7 @@ from types import SimpleNamespace
 import pytest
 from PyQt6.QtCore import Qt
 from PyQt6.QtTest import QTest
-from PyQt6.QtWidgets import QDialog
+from PyQt6.QtWidgets import QDialog, QDialogButtonBox
 
 from adguard_tray import userscripts_tab
 from adguard_tray.cli import UserscriptEntry, UserscriptListResult
@@ -63,7 +63,7 @@ def wait_idle(tab, timeout=5.0):
 
 class Dialog:
     on_exec = None
-    def __init__(self, parent=None): pass
+    def __init__(self, *args, **kwargs): pass
     def exec(self):
         if Dialog.on_exec:
             Dialog.on_exec()
@@ -203,3 +203,21 @@ def test_remove_during_load_reloads_once_without_overlap(tab, monkeypatch):
     assert tab.cli.max_running == 1
     assert tab.cli.loads == 3
     assert "removed." in tab.banner.text.text()
+
+
+def test_url_dialog_for_scripts_asks_for_the_url_only(tab):
+    dlg = userscripts_tab._UrlDialog(tab, "Add userscript", "https://", script=True)
+    ok = dlg._buttons.button(QDialogButtonBox.StandardButton.Ok)
+    assert not dlg._title.isVisibleTo(dlg) and dlg._trusted is None
+    assert not ok.isEnabled()
+    dlg._url.setText("https://example.com/a.user.js")
+    assert ok.isEnabled() and dlg.url() == "https://example.com/a.user.js"
+    dlg.deleteLater()
+
+
+def test_removed_script_is_named_and_adguard_restarts(tab, monkeypatch):
+    monkeypatch.setattr(userscripts_tab.ui, "confirm", lambda *args: True)
+    tab.cli.ok = True
+    tab._remove("s1")
+    wait_idle(tab)
+    assert "Script One" in tab.banner.text.text()

@@ -65,7 +65,7 @@ from .manager_window import (
     ManagerWindow,
 )
 from .notifications import notify
-from .worker import StatusWorker, safe_call, safe_result
+from .worker import FnWorker, ResultWorker, StatusWorker, safe_call, safe_result
 
 logger = logging.getLogger(__name__)
 
@@ -117,34 +117,6 @@ class _ActionRunnable(QRunnable):
     def run(self) -> None:
         self.signals.done.emit(*safe_call(self._fn))
 
-
-class _FilterLoader(QThread):
-    done = pyqtSignal(object)  # FilterListResult
-    def __init__(self, cli): super().__init__(); self.cli = cli
-    def run(self): self.done.emit(safe_result(self.cli.get_filters, FilterListResult))
-
-class _FilterToggle(QThread):
-    done = pyqtSignal(bool, str, int, bool)
-    def __init__(self, cli, fid, enable):
-        super().__init__(); self.cli = cli; self.fid = fid; self.enable = enable
-    def run(self):
-        fn = self.cli.enable_filter if self.enable else self.cli.disable_filter
-        ok, msg = safe_call(fn, self.fid)
-        self.done.emit(ok, msg, self.fid, self.enable)
-
-class _UserscriptLoader(QThread):
-    done = pyqtSignal(object)  # UserscriptListResult
-    def __init__(self, cli): super().__init__(); self.cli = cli
-    def run(self): self.done.emit(safe_result(self.cli.get_userscripts, UserscriptListResult))
-
-class _UserscriptToggle(QThread):
-    done = pyqtSignal(bool, str, str, bool)
-    def __init__(self, cli, name, enable):
-        super().__init__(); self.cli = cli; self.name = name; self.enable = enable
-    def run(self):
-        fn = self.cli.enable_userscript if self.enable else self.cli.disable_userscript
-        ok, msg = safe_call(fn, self.name)
-        self.done.emit(ok, msg, self.name, self.enable)
 
 class _VpnLoader(QThread):
     done = pyqtSignal(object)  # (path, VpnStatus, VpnConfig | None)
@@ -377,6 +349,11 @@ class AdGuardTray(QSystemTrayIcon):
         self._act_protection.setEnabled(not_busy and status != AdGuardStatus.NOT_INSTALLED)
         self._act_restart.setEnabled(not_busy and is_active)
 
+    def _start_thread(self, w: QThread) -> None:
+        w.finished.connect(lambda: self._discard_thread(w))
+        self._bg_threads.append(w)
+        w.start()
+
     def _discard_thread(self, thread: QThread) -> None:
         try:
             self._bg_threads.remove(thread)
@@ -394,11 +371,9 @@ class AdGuardTray(QSystemTrayIcon):
             self._filter_placeholder.setEnabled(False)
             self._filter_menu.insertAction(self._filter_tail[0], self._filter_placeholder)
 
-        w = _FilterLoader(self.cli)
+        w = ResultWorker(lambda: safe_result(self.cli.get_filters, FilterListResult))
         w.done.connect(self._populate_filter_submenu)
-        w.finished.connect(lambda: self._discard_thread(w))
-        self._bg_threads.append(w)
-        w.start()
+        self._start_thread(w)
 
     def _populate_filter_submenu(self, result: FilterListResult) -> None:
         self._loading_filters = False
@@ -453,11 +428,10 @@ class AdGuardTray(QSystemTrayIcon):
         self._replace_submenu_items(self._filter_menu, self._filter_tail, new_actions, anchor)
 
     def _toggle_filter(self, fid: int, enable: bool) -> None:
-        w = _FilterToggle(self.cli, fid, enable)
-        w.done.connect(self._on_filter_toggle_done)
-        w.finished.connect(lambda: self._discard_thread(w))
-        self._bg_threads.append(w)
-        w.start()
+        change = self.cli.enable_filter if enable else self.cli.disable_filter
+        w = FnWorker(lambda: change(fid))
+        w.done.connect(lambda ok, msg: self._on_filter_toggle_done(ok, msg, fid, enable))
+        self._start_thread(w)
 
     def _on_filter_toggle_done(self, ok: bool, msg: str, fid: int, new_enabled: bool) -> None:
         if ok:
@@ -484,11 +458,9 @@ class AdGuardTray(QSystemTrayIcon):
             self._us_placeholder.setEnabled(False)
             self._us_menu.insertAction(self._us_tail[0], self._us_placeholder)
 
-        w = _UserscriptLoader(self.cli)
+        w = ResultWorker(lambda: safe_result(self.cli.get_userscripts, UserscriptListResult))
         w.done.connect(self._populate_userscript_submenu)
-        w.finished.connect(lambda: self._discard_thread(w))
-        self._bg_threads.append(w)
-        w.start()
+        self._start_thread(w)
 
     def _populate_userscript_submenu(self, result: UserscriptListResult) -> None:
         self._loading_userscripts = False
@@ -528,11 +500,10 @@ class AdGuardTray(QSystemTrayIcon):
         self._replace_submenu_items(self._us_menu, self._us_tail, new_actions, anchor)
 
     def _toggle_userscript(self, name: str, enable: bool) -> None:
-        w = _UserscriptToggle(self.cli, name, enable)
-        w.done.connect(self._on_userscript_toggle_done)
-        w.finished.connect(lambda: self._discard_thread(w))
-        self._bg_threads.append(w)
-        w.start()
+        change = self.cli.enable_userscript if enable else self.cli.disable_userscript
+        w = FnWorker(lambda: change(name))
+        w.done.connect(lambda ok, msg: self._on_userscript_toggle_done(ok, msg, name, enable))
+        self._start_thread(w)
 
     def _on_userscript_toggle_done(self, ok: bool, msg: str, name: str, new_enabled: bool) -> None:
         if ok:
@@ -562,9 +533,7 @@ class AdGuardTray(QSystemTrayIcon):
 
         w = _VpnLoader(path)
         w.done.connect(self._populate_vpn_submenu)
-        w.finished.connect(lambda: self._discard_thread(w))
-        self._bg_threads.append(w)
-        w.start()
+        self._start_thread(w)
 
     def _populate_vpn_submenu(self, result) -> None:
         self._loading_vpn = False
