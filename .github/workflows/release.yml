@@ -106,8 +106,7 @@ jobs:
         id: version
         run: echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
 
-      - name: Generate changelog
-        id: changelog
+      - name: Write release notes
         run: |
           # Get the previous tag
           PREV_TAG=$(git describe --tags --abbrev=0 "${GITHUB_REF_NAME}^" 2>/dev/null || true)
@@ -118,10 +117,23 @@ jobs:
             CHANGES=$(git log "$PREV_TAG".."$GITHUB_REF_NAME" --pretty=format:"- %s" --no-merges | grep -v "^- chore:" || true)
           fi
           {
-            echo "changes<<EOF"
-            echo "$CHANGES"
-            echo "EOF"
-          } >> "$GITHUB_OUTPUT"
+            printf '## Changes\n\n%s\n\n' "$CHANGES"
+            cat <<'EOF'
+          ## Installation
+
+          **Arch Linux (AUR):**
+          ```
+          paru -S adguard-tray
+          ```
+
+          **Manual:**
+          ```
+          git clone https://github.com/RiDDiX/adguard-tray.git
+          cd adguard-tray
+          ./install.sh
+          ```
+          EOF
+          } > notes.md
 
       - name: Create source archive
         # PKGBUILD/.SRCINFO are left out: their sha256 is only known after the
@@ -133,27 +145,9 @@ jobs:
             pyproject.toml LICENSE README.md install.sh
 
       - name: Create GitHub Release
-        uses: softprops/action-gh-release@v2
-        with:
-          name: adguard-tray v${{ steps.version.outputs.version }}
-          body: |
-            ## Changes
-
-            ${{ steps.changelog.outputs.changes }}
-
-            ## Installation
-
-            **Arch Linux (AUR):**
-            ```
-            paru -S adguard-tray
-            ```
-
-            **Manual:**
-            ```
-            git clone https://github.com/RiDDiX/adguard-tray.git
-            cd adguard-tray
-            ./install.sh
-            ```
-          files: |
-            adguard-tray-${{ steps.version.outputs.version }}.tar.gz
-          generate_release_notes: false
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" "adguard-tray-$VERSION.tar.gz" \
+            --title "adguard-tray v$VERSION" --notes-file notes.md --verify-tag
