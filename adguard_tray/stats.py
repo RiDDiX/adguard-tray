@@ -102,6 +102,12 @@ class Request:
     def modified(self) -> bool:
         return bool(_MODIFIED_FLAGS.intersection(self.verdict.split()))
 
+    @property
+    def overhead(self) -> bool:
+        """AdGuard's own traffic, or an opened tunnel: what goes through it gets a line of its own."""
+        return self.app == "internal_proxy_client" or (
+            self.method == "CONNECT" and not self.url and self.status == 200 and self.verdict == "NONE")
+
 
 @dataclass
 class Activity:
@@ -365,7 +371,7 @@ def read_activity(max_lines: int = 5000) -> Activity:
         return result
 
     lines = data.decode("utf-8", errors="replace").splitlines()[-max_lines:]
-    result.requests = [r for r in map(parse_line, lines) if r is not None]
+    result.requests = [r for r in map(parse_line, lines) if r is not None and not r.overhead]
     return result
 
 

@@ -389,7 +389,8 @@ def _store(connection: sqlite3.Connection, lines: list[str], result: IngestResul
             # so it would silently distort every total.
             result.unparsed += 1
             continue
-        parsed.append(request)
+        if not request.overhead:
+            parsed.append(request)
     if parsed:
         _write(connection, parsed)
         result.added += len(parsed)

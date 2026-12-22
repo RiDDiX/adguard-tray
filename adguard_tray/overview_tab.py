@@ -338,7 +338,9 @@ class OverviewTab(Page):
         message = (result.message if result is not None else "").strip()
         if status == AdGuardStatus.ACTIVE:
             icon, tone, title = icons.icon_active(), "success", _t("Active – Protection running")
-            caption = _t("AdGuard is filtering this computer's traffic.")
+            manual = "system-wide automatic filtering is disabled" in message.lower()
+            caption = (_t("Only apps set to use AdGuard's proxy are filtered.") if manual
+                       else _t("AdGuard is filtering this computer's traffic."))
         elif status == AdGuardStatus.INACTIVE:
             icon, tone, title = icons.icon_inactive(), "warning", _t("Inactive – Protection stopped")
             caption = _t("Ads and trackers are not blocked until you enable protection.")

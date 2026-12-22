@@ -36,11 +36,14 @@ _USERSCRIPTS_DIR = data_dir() / "userscripts"
 
 logger = logging.getLogger(__name__)
 
-_ANSI_RE = re.compile(r"\x1b\[[0-9;]*m")
+_ANSI_RE = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
 _PORT_RE = re.compile(r"127\.0\.0\.1:(\d+)")
 _VERSION_RE = re.compile(r"AdGuard CLI[^\d\n]*?(\d+(?:\.\d+)+(?:[-+]\w+(?:[.+-]\w+)*)?)", re.IGNORECASE)
 _RUNNING_RE = re.compile(r"\b(is running|has started)\b")
 _STOPPED_RE = re.compile(r"\b(is not running|has been stopped)\b")
+# Printed with exit 0. A start while running prints it too, but nothing is wrong then.
+_START_FAILED_RE = re.compile(
+    r"^failed to start (?:the adguard )?proxy server\b(?!: it is already running).*", re.IGNORECASE | re.MULTILINE)
 _CLI_ERROR_PREFIX_RE = re.compile(r"^error(?::|$)", re.IGNORECASE)
 
 
@@ -178,6 +181,7 @@ class AdGuardCLI:
         # Tray menu and Overview both drive start/stop; one at a time.
         self._action_lock = threading.Lock()
         # adguard-cli rewrites its whole config on a change, so two at once lose one of them.
+        # A start/stop/restart takes it as well: sent while the proxy reloads its filters, it hangs.
         self._change_lock = threading.Lock()
         self._last_status_error = ""
         self._last_answer: StatusResult | None = None
@@ -285,8 +289,9 @@ class AdGuardCLI:
         if not self._action_lock.acquire(blocking=False):
             return False, _t("Another action is still running")
         try:
-            self._unit_tried = False
-            return fn()
+            with self._change_lock:
+                self._unit_tried = False
+                return fn()
         finally:
             # An answer whose status call began before the action ended must not be remembered after it.
             with self._answer_lock:
@@ -405,6 +410,9 @@ class AdGuardCLI:
         code, out, err = _run([self.BINARY, cmd])
         first_error = _cli_error(err, out)
         if code == 0:
+            if failed := _START_FAILED_RE.search(out):
+                logger.error("adguard-cli %s failed: %s", cmd, _log_text(failed.group(0)))
+                return False, failed.group(0), failed.group(0)
             logger.info("adguard-cli %s succeeded (direct)", cmd)
             return True, _clip(out) or _t("AdGuard {} ok", cmd), first_error
         if code == -1:
@@ -416,6 +424,9 @@ class AdGuardCLI:
         # Attempt 2: pkexec adguard-cli
         code2, out2, err2 = _run(["pkexec", self.BINARY, cmd], timeout=60)
         if code2 == 0:
+            if failed := _START_FAILED_RE.search(out2):
+                logger.error("pkexec adguard-cli %s failed: %s", cmd, _log_text(failed.group(0)))
+                return False, failed.group(0), first_error
             logger.info("adguard-cli %s succeeded (pkexec)", cmd)
             return True, _clip(out2) or _t("AdGuard {} ok", cmd), first_error
 
@@ -507,7 +518,7 @@ class AdGuardCLI:
 
     def _simple(
         self, args: list[str], ok_msg: str, fail_msg: str, label: str = "", *,
-        timeout: int = 15, check: bool = True, stdin_data: str | None = None, done_log: str = "",
+        timeout: int = 60, check: bool = True, stdin_data: str | None = None, done_log: str = "",
     ) -> tuple[bool, str]:
         """Run `adguard-cli <args>` and turn it into (ok, message).
 
@@ -748,10 +759,8 @@ class AdGuardCLI:
         code, out, _ = _run([self.BINARY, "config", "get", "update_channel"], timeout=10)
         if code != 0 or not out:
             return ""
-        # Output: "update_channel = nightly"
-        if "=" in out:
-            return out.split("=", 1)[1].strip()
-        return out.strip()
+        # Output: "update_channel = nightly", plus a note line when there is no proxy.yaml
+        return out.splitlines()[0].split("=", 1)[-1].strip()
 
     def set_update_channel(self, channel: str) -> tuple[bool, str]:
         if channel not in self.UPDATE_CHANNELS:
@@ -781,7 +790,7 @@ class AdGuardCLI:
         if firefox_profile:
             args += ["--firefox-profile", firefox_profile]
         return self._simple(args, _t("Certificate generated"), _t("Certificate generation failed"),
-                            "generate_cert", timeout=60, check=False, stdin_data="yes\n")
+                            "generate_cert", timeout=60, stdin_data="yes\n")
 
     # ── Export / Import ───────────────────────────────────────────────────
 

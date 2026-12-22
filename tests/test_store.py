@@ -100,3 +100,18 @@ def test_unusable_location_is_reported(tmp_path, log):
     (tmp_path / "activity.db").mkdir()
     log.write_text(line(1))
     assert store.ingest(tmp_path / "activity.db", log).error
+
+
+def test_tunnel_openers_and_adguards_own_traffic_are_not_requests(tmp_path, log, ingest, monkeypatch):
+    monkeypatch.setattr(store, "_prune", lambda connection: None)
+    at = "20.12.2026 10:00:00.000000 "
+    log.write_text("".join(at + text + "\n" for text in (
+        '"manual_proxy" HTTP1 CONNECT - - 200 any NONE 0 - 1.2.3.4:443 58b 23ms -- ',
+        '"manual_proxy" TLS - h1.example - - any NONE 0 - - 6580b 70ms -- ',
+        '"internal_proxy_client" HTTP1 CONNECT - - 200 any NONE 0 - 1.2.3.4:443 58b 62ms -- ',
+        '"internal_proxy_client" HTTP2 GET https://h9.example/f.txt - 200 xhr NONE 0 - 1.2.3.4:443 9b 6ms -- ',
+        '"manual_proxy" HTTP1 CONNECT - - 502 any NONE 0 - - 96935b 16ms -- ',
+        '"manual_proxy" HTTP1 CONNECT - - 200 any BLOCKED 0 ID=2 - 58b 2ms -- ||h3.example^',
+    )))
+    result = ingest()
+    assert (result.added, result.unparsed) == (3, 0)     # the site, the failed tunnel, the blocked one

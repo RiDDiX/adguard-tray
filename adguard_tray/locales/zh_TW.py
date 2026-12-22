@@ -629,6 +629,10 @@ STRINGS: dict[str, str] = {
         "AdGuard 不會過濾這些網站。",
     "AdGuard is filtering this computer's traffic.":
         "AdGuard 正在過濾這台電腦的流量。",
+    "Only apps set to use AdGuard's proxy are filtered.":
+        "僅過濾設定為使用 AdGuard 代理的應用程式。",
+    "The certificate was created, but could not be installed on this system.":
+        "憑證已建立，但無法安裝到此系統。",
     "AdGuard restarts to load the new lists.":
         "AdGuard 會重新啟動以載入新清單。",
     "AdGuard's reply did not say whether it is running.":

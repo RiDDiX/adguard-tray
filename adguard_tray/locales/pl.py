@@ -629,6 +629,10 @@ STRINGS: dict[str, str] = {
         "AdGuard nie filtruje tych witryn.",
     "AdGuard is filtering this computer's traffic.":
         "AdGuard filtruje ruch tego komputera.",
+    "Only apps set to use AdGuard's proxy are filtered.":
+        "Filtrowane są tylko aplikacje korzystające z serwera proxy AdGuard.",
+    "The certificate was created, but could not be installed on this system.":
+        "Certyfikat został utworzony, ale nie udało się go zainstalować w tym systemie.",
     "AdGuard restarts to load the new lists.":
         "AdGuard uruchomi się ponownie, aby wczytać nowe listy.",
     "AdGuard's reply did not say whether it is running.":

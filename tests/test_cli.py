@@ -900,3 +900,73 @@ def test_every_module_uses_the_cli_data_folder(tmp_path, env, folder):
                               **{k: str(tmp_path / v) for k, v in env.items()}}).stdout
     base = tmp_path / folder
     assert out.split() == [str(base / "user.txt"), str(base / "proxy.yaml"), str(base / "userscripts"), str(base)]
+
+
+PORT_BUSY = ("Failed to start proxy server: Failed to create manual proxy: "
+             "Listen failed on addr 127.0.0.1:3129 (Address in use)")
+
+
+@pytest.mark.parametrize("cmd", ["start", "restart"])
+@pytest.mark.parametrize("text, reason", [
+    (f"\x1b[2K\x1b[90mWARN updateApps: The app\n\x1b[39;49m{PORT_BUSY}", PORT_BUSY),
+    ("Failed to start the AdGuard proxy server: No certificate",) * 2,
+])
+def test_failed_start_with_exit_0_is_a_failure_without_a_prompt(monkeypatch, cmd, text, reason):
+    calls = []
+
+    def run(args, timeout=15, stdin_data=None):
+        calls.append(args)
+        return 0, cli._strip_ansi(text), ""
+
+    monkeypatch.setattr(cli, "_run", _unit_disabled(run))
+    assert getattr(cli.AdGuardCLI(), cmd)() == (False, reason)
+    assert calls == [["adguard-cli", cmd]]
+
+
+@pytest.mark.parametrize("cmd, text", [
+    ("start", "Failed to start the AdGuard proxy server: It is already running"),
+    ("stop", "Failed to stop the AdGuard proxy server\nFailed to stop proxy server, it is not running"),
+])
+def test_already_in_the_wanted_state_stays_a_success(monkeypatch, cmd, text):
+    monkeypatch.setattr(cli, "_run", _unit_disabled(lambda args, timeout=15, stdin_data=None: (0, text, "")))
+    ok, _, _ = cli.AdGuardCLI()._privileged_command(cmd)
+    assert ok
+
+
+def test_restart_waits_for_a_running_change(monkeypatch):
+    adguard, changing, go, order = cli.AdGuardCLI(), threading.Event(), threading.Event(), []
+
+    def run(args, timeout=15, stdin_data=None):
+        if args[1:2] == ["filters"]:
+            changing.set()
+            assert go.wait(5)
+            order.append("filter")
+        elif args[1:] == ["restart"]:
+            order.append("restart")
+        return 0, "The AdGuard proxy server is running", ""
+
+    monkeypatch.setattr(cli, "_run", _unit_disabled(run))
+    change = threading.Thread(target=adguard.disable_filter, args=(3,))
+    change.start()
+    assert changing.wait(5)
+    restart = threading.Thread(target=adguard.restart)
+    restart.start()
+    time.sleep(0.1)
+    go.set()
+    change.join(5)
+    restart.join(5)
+    assert order == ["filter", "restart"]
+
+
+def test_certificate_that_was_not_installed_is_a_failure(fake_run):
+    _, result = fake_run
+    result[0] = (0, "Copying certificate…\nFailed to install the certificate", "sudo: command not found")
+    ok, msg = cli.AdGuardCLI().generate_cert()
+    assert not ok and "Failed to install the certificate" in msg
+
+
+@pytest.mark.parametrize("out", [
+    "update_channel = release", "update_channel = release\nNo configuration YAML file found", "release"])
+def test_update_channel_is_one_word(fake_run, out):
+    fake_run[1][0] = (0, out, "")
+    assert cli.AdGuardCLI().get_update_channel() == "release"

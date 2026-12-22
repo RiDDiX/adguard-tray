@@ -224,6 +224,9 @@ class HttpsTab(Page):
             # CLI output may carry warnings; don't hide it while it is being read.
             self.banner.show_message(done, "success", details=details,
                                      timeout_ms=0 if details else 5000)
+        elif "failed to install" in msg.lower():
+            self.banner.show_message(
+                _t("The certificate was created, but could not be installed on this system."), "warning", details=msg)
         else:
             self.banner.show_message(_t("Certificate generation failed"), "danger", details=msg)
 

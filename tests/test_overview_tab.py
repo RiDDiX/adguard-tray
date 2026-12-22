@@ -63,3 +63,16 @@ def test_action_result_picks_the_banner_kind(app, tmp_path, monkeypatch, result,
     wait_idle(tab)
     assert [tone for _, tone in shown] == [kind]
     sip.delete(tab)
+
+
+@pytest.mark.parametrize("state, caption", [
+    ("enabled", "AdGuard is filtering this computer's traffic."),
+    ("disabled", "Only apps set to use AdGuard's proxy are filtered."),
+])
+def test_caption_names_what_is_filtered(app, tmp_path, monkeypatch, state, caption):
+    monkeypatch.setattr(proxy_settings, "PROXY_YAML", tmp_path / "proxy.yaml")
+    tab = overview_tab.OverviewTab(SimpleNamespace(
+        cli=FakeCLI((True, "")), settings=ProxySettings(), on_status_change=None, navigate=lambda page: None))
+    tab._show_status(cli.StatusResult(cli.AdGuardStatus.ACTIVE, f"System-wide automatic filtering is {state}"))
+    assert tab.lbl_caption.text() == caption
+    sip.delete(tab)
