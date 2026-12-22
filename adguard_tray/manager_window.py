@@ -338,7 +338,7 @@ class ManagerWindow(QMainWindow):
             if index >= 0:
                 item = self.sidebar.item(row)
                 item.setIcon(icons[index] if icons[index] is not None else ui.QIcon())
-        refresh = ui.theme_icon(("view-refresh-symbolic", "view-refresh"), tok.text, 16)
+        refresh = ui.theme_icon(ui.REFRESH_ICONS, tok.text, 16)
         self.btn_refresh.setIcon(refresh if refresh is not None else ui.QIcon())
         # Wide enough for the longest page name in any language or font size;
         # 17 = the sheet's padding (8 + 8) and border (1).

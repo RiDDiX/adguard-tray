@@ -26,6 +26,7 @@ from .i18n import _t
 from .icons import icon_active
 from .notifications import notify
 from .tray import AdGuardTray
+from .ui import use_installed_icon_theme
 
 LOG_DIR = Path.home() / ".local" / "share" / "adguard-tray"
 LOG_FILE = LOG_DIR / "adguard-tray.log"
@@ -106,6 +107,7 @@ def main() -> None:
     # window rules); without it Wayland falls back to "python3".
     app.setDesktopFileName("adguard-tray")
     app.setWindowIcon(icon_active())
+    use_installed_icon_theme()
     # Follow the desktop's light/dark setting, or the one picked in Settings.
     from .theme import set_appearance
     set_appearance(config.appearance)

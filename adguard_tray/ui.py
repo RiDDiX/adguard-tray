@@ -530,6 +530,22 @@ def confirm(parent, title: str, text: str, action: str, destructive: bool = True
 
 # ── Icons ────────────────────────────────────────────────────────────────────
 
+REFRESH_ICONS = ("view-refresh-symbolic", "view-refresh")
+
+
+def use_installed_icon_theme() -> None:
+    """Without a Qt platform theme (Hyprland, sway) Qt only looks in hicolor,
+    which has none of the icons used here. Switch to a theme that has them."""
+    if any(map(QIcon.hasThemeIcon, REFRESH_ICONS)):
+        return
+    previous = QIcon.themeName()
+    for name in ("Adwaita", "breeze"):
+        QIcon.setThemeName(name)      # Qt 6.4 ignores a fallback theme set after the first lookup
+        if any(map(QIcon.hasThemeIcon, REFRESH_ICONS)):
+            return
+    QIcon.setThemeName(previous)
+
+
 def theme_icon(names, color: QColor | None = None, size: int = 16) -> QIcon | None:
     """The first icon the desktop's theme has, tinted to *color*; None if none.
 
@@ -544,7 +560,8 @@ def theme_icon(names, color: QColor | None = None, size: int = 16) -> QIcon | No
             return icon
         tinted = QIcon()
         for scale in (1, 2):
-            pm = icon.pixmap(size * scale, size * scale)
+            # Ratio 1: Qt would otherwise multiply by the screen's scale again.
+            pm = icon.pixmap(QSize(size * scale, size * scale), 1.0)
             if pm.isNull():
                 continue
             out = QPixmap(pm.size())
