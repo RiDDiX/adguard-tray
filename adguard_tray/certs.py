@@ -26,6 +26,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from .i18n import _t
+from .stats import data_dir
 
 logger = logging.getLogger(__name__)
 
@@ -39,7 +40,7 @@ _SYSTEM_CERT_DIRS = (
     "/etc/ca-certificates/trust-source/anchors",  # Arch
 )
 _EXTRA_CERT_DIRS = (
-    str(HOME / ".local" / "share" / "adguard-cli"),
+    str(data_dir()),
     "/opt/adguard-cli",
 )
 

@@ -17,6 +17,7 @@ Filter list output format (after ANSI strip):
   Filter lines:   [x] |    ID | Title          YYYY-MM-DD HH:MM:SS
 """
 
+import contextlib
 import json
 import logging
 import re
@@ -26,12 +27,12 @@ import threading
 import time
 from dataclasses import dataclass, field
 from enum import Enum
-from pathlib import Path
 
 from .i18n import _t
+from .stats import data_dir
 from .userscript_relay import _log_url, _userscript_source
 
-_USERSCRIPTS_DIR = Path.home() / ".local" / "share" / "adguard-cli" / "userscripts"
+_USERSCRIPTS_DIR = data_dir() / "userscripts"
 
 logger = logging.getLogger(__name__)
 
@@ -53,12 +54,18 @@ _FAILURE_KEYWORDS = (
     "failed to remove",
     "failed to enable",
     "failed to disable",
+    "failed to import",
+    "failed to export",
+    "failed to check for updates",
     "no userscripts matching",
     "no filters matching",
     "before filters can be enabled",
     "annoyance filters won't be enabled due to user's choice",
     "multiple userscripts match",
 )
+
+# These change nothing, so they need not wait for a running change (nor hold one up).
+_READ_ONLY = ("license", "speed", "export-logs", "export-settings")
 
 
 def _is_cli_failure(*streams: str) -> bool:
@@ -170,6 +177,8 @@ class AdGuardCLI:
             self.BINARY = binary
         # Tray menu and Overview both drive start/stop; one at a time.
         self._action_lock = threading.Lock()
+        # adguard-cli rewrites its whole config on a change, so two at once lose one of them.
+        self._change_lock = threading.Lock()
         self._last_status_error = ""
         self._last_answer: StatusResult | None = None
         self._action_epoch = 0
@@ -505,7 +514,8 @@ class AdGuardCLI:
         check: also treat failure text in the output as failure (the CLI
         exits 0 on some failures). label: name logged on failure.
         """
-        code, out, err = _run([self.BINARY, *args], timeout=timeout, stdin_data=stdin_data)
+        with contextlib.nullcontext() if args[0] in _READ_ONLY else self._change_lock:
+            code, out, err = _run([self.BINARY, *args], timeout=timeout, stdin_data=stdin_data)
         if code == 0 and not (check and _is_cli_failure(out, err)):
             if done_log:
                 logger.info("%s", done_log)
@@ -778,22 +788,22 @@ class AdGuardCLI:
     def export_logs(self, output_dir: str = "") -> tuple[bool, str]:
         args = ["export-logs"] + (["-o", output_dir] if output_dir else [])
         return self._simple(args, _t("Logs exported"), _t("Log export failed"), "export_logs",
-                            timeout=60, check=False)
+                            timeout=60)
 
     def export_settings(self, output_dir: str = "") -> tuple[bool, str]:
         args = ["export-settings"] + (["-o", output_dir] if output_dir else [])
         return self._simple(args, _t("Settings exported"), _t("Settings export failed"), "export_settings",
-                            timeout=60, check=False)
+                            timeout=60)
 
     def import_settings(self, input_path: str) -> tuple[bool, str]:
         return self._simple(["import-settings", "-i", input_path], _t("Settings imported"),
-                            _t("Settings import failed"), "import_settings", timeout=60, check=False)
+                            _t("Settings import failed"), "import_settings", timeout=60)
 
     # ── Update / Speed ────────────────────────────────────────────────────
 
     def check_cli_update(self) -> tuple[bool, str]:
         return self._simple(["update"], _t("Update check completed"), _t("Update check failed"),
-                            "check_cli_update", timeout=120, check=False)
+                            "check_cli_update", timeout=120)
 
     def run_speed_benchmark(self) -> tuple[bool, str]:
         return self._simple(["speed", "--json"], "", _t("Benchmark failed"), "run_speed_benchmark",

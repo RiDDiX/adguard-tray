@@ -2,6 +2,8 @@ import contextlib
 import logging
 import os
 import subprocess
+import sys
+import threading
 import time
 
 import pytest
@@ -838,3 +840,63 @@ def test_force_kill_escalates_to_pkexec_when_user_pkill_leaves_it_running(monkey
         ["pkill", "-x", "adguard-cli"], ["pkill", "-x", "adguard_root_he"],
         ["pkexec", "pkill", "-x", "adguard-cli"], ["pkexec", "pkill", "-x", "adguard_root_he"],
     ]
+
+
+@pytest.mark.parametrize("method, args, out", [
+    ("import_settings", ("/x.zip",), "Failed to import settings: bad archive"),
+    ("export_settings", ("/x",), "Failed to export settings: no space left"),
+    ("export_logs", ("/x",), "Failed to export logs: no space left"),
+    ("check_cli_update", (), "Failed to check for updates"),
+])
+def test_failure_text_with_zero_exit_is_a_failure(fake_run, method, args, out):
+    _, result = fake_run
+    result[0] = (0, out, "")
+    assert getattr(cli.AdGuardCLI(), method)(*args) == (False, out)
+    result[0] = (0, "Done", "")
+    assert getattr(cli.AdGuardCLI(), method)(*args) == (True, "Done")
+
+
+def test_changes_run_one_at_a_time_and_reads_do_not_wait(monkeypatch):
+    running, most = [], []
+    release = threading.Event()
+
+    def run(args, timeout=15, stdin_data=None):
+        if args[1] == "license":
+            return 0, "licensed", ""
+        running.append(args)
+        most.append(len(running))
+        release.wait(5)
+        running.pop()
+        return 0, "", ""
+
+    monkeypatch.setattr(cli, "_run", run)
+    adguard = cli.AdGuardCLI()
+    threads = [threading.Thread(target=adguard.enable_filter, args=(n,)) for n in (1, 2, 3)]
+    for t in threads:
+        t.start()
+    reader = threading.Thread(target=adguard.get_license)
+    reader.start()
+    reader.join(2)
+    waited = reader.is_alive()
+    release.set()
+    for t in threads:
+        t.join(5)
+    assert not waited, "reading the licence must not wait for a change"
+    assert most == [1, 1, 1]
+
+
+@pytest.mark.parametrize("env, folder", [
+    ({}, "home/.local/share/adguard-cli"),
+    ({"XDG_DATA_HOME": "xdg"}, "xdg/adguard-cli"),
+    ({"XDG_DATA_HOME": "xdg", "AG_CLI_DATA_PATH": "own"}, "own"),
+])
+def test_every_module_uses_the_cli_data_folder(tmp_path, env, folder):
+    code = ("from adguard_tray import _allowlist, certs, cli, proxy_settings\n"
+            "print(_allowlist.USER_RULES_FILE, proxy_settings.PROXY_YAML, cli._USERSCRIPTS_DIR,"
+            " certs._EXTRA_CERT_DIRS[0], sep='\\n')")
+    clean = {k: v for k, v in os.environ.items() if k not in ("XDG_DATA_HOME", "AG_CLI_DATA_PATH")}
+    out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True,
+                         env={**clean, "HOME": str(tmp_path / "home"), "PYTHONPATH": os.getcwd(),
+                              **{k: str(tmp_path / v) for k, v in env.items()}}).stdout
+    base = tmp_path / folder
+    assert out.split() == [str(base / "user.txt"), str(base / "proxy.yaml"), str(base / "userscripts"), str(base)]

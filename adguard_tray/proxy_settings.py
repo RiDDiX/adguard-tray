@@ -12,17 +12,17 @@ else should be replaced with the value the window loaded.
 
 import logging
 import re
-from pathlib import Path
 
 import yaml
 from PyQt6.QtCore import QObject, pyqtSignal, pyqtSlot
 from PyQt6.QtWidgets import QComboBox, QLineEdit, QSpinBox
 
 from ._allowlist import write_atomic
+from .stats import data_dir
 
 logger = logging.getLogger(__name__)
 
-PROXY_YAML = Path.home() / ".local" / "share" / "adguard-cli" / "proxy.yaml"
+PROXY_YAML = data_dir() / "proxy.yaml"
 
 
 # ── YAML helpers ─────────────────────────────────────────────────────────────
@@ -392,51 +392,3 @@ class _Follower(QObject):
 def _follow(model: ProxySettings, key: tuple, pull, widget) -> None:
     pull()
     _Follower(model, key, pull, widget)
-
-
-if __name__ == "__main__":
-    import os
-    import sys
-    import tempfile
-
-    from PyQt6.QtWidgets import QApplication, QCheckBox
-
-    app = QApplication(sys.argv[:1] + ["-platform", "offscreen"])
-    tmp = Path(tempfile.mkdtemp())
-    PROXY_YAML = tmp / "proxy.yaml"
-    PROXY_YAML.write_text("https_filtering:\n  enabled: true\nfiltered_ports: 80:5221\n"
-                          "dns_filtering:\n  upstream: [a, b]\nkeep_me: 1\n")
-    m = ProxySettings()
-    a, b = QCheckBox(), QCheckBox()
-    bind_switch(m, a, ("https_filtering", "enabled"), True)
-    bind_switch(m, b, ("https_filtering", "enabled"), True)
-    assert a.isChecked() and b.isChecked()
-    a.setChecked(False)
-    assert not b.isChecked() and m.dirty() == 1, "second widget follows"
-    a.setChecked(True)
-    assert m.dirty() == 0, "back to the original is not an edit"
-    edit = QLineEdit()
-    bind_raw_edit(m, edit, ("dns_filtering", "upstream"), "default")
-    assert edit.text() == "a b"
-    edit.textEdited.emit("a b c")
-    b.setChecked(False)
-    # adguard-cli writes something else meanwhile – it must survive
-    PROXY_YAML.write_text(PROXY_YAML.read_text().replace("keep_me: 1", "keep_me: 2"))
-    ok, err = m.apply()
-    assert ok, err
-    data = load_yaml()
-    assert data["keep_me"] == 2 and data["dns_filtering"]["upstream"] == ["a", "b", "c"]
-    assert data["https_filtering"]["enabled"] is False and data["filtered_ports"] == "80:5221"
-    assert m.dirty() == 0 and not a.isChecked()
-    a.setChecked(True)
-    dependent = QLineEdit()
-    gate(a, dependent)
-    assert dependent.isEnabled()
-    m.discard()
-    assert not a.isChecked() and not b.isChecked() and not dependent.isEnabled()
-    assert m.dirty() == 0
-    del a
-    os.remove(PROXY_YAML)
-    m.load()
-    assert m.error == "missing"
-    print("proxy_settings ok")
