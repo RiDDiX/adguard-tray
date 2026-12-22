@@ -130,7 +130,7 @@ def update_command(install: Install) -> str:
     if install.kind == "source":
         return "git pull && bash install.sh"
     if install.kind == "local":
-        return "bash install.sh"
+        return "adguard-tray --update"
     return ""
 
 

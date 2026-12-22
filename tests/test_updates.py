@@ -81,3 +81,12 @@ def test_backup_stays_when_it_cannot_be_put_back(install, monkeypatch):
     backups = list(install.root.glob(".adguard_tray.old-*"))
     assert not ok and len(backups) == 1 and str(backups[0]) in msg
     assert updates._version_of(backups[0]) == "1.0.0"
+
+
+def test_check_update_hint_for_a_local_install(install, monkeypatch, capsys):
+    from adguard_tray import main
+
+    monkeypatch.setattr(updates, "check", lambda: (release("99.0.0"), True, ""))
+    monkeypatch.setattr(updates, "detect_install", lambda: install)
+    assert main._run_update(install=False) == 0
+    assert "adguard-tray --update" in capsys.readouterr().out
