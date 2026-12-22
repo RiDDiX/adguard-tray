@@ -26,7 +26,7 @@ optdepends=(
     'nss: install the HTTPS certificate into browsers (certutil)'
 )
 source=("$pkgname-$pkgver.tar.gz::$url/archive/v$pkgver.tar.gz")
-sha256sums=('e33a8aaf4d9ff09343c0c1895547b9c460a2d22486b267baf1714fd1cf8f0ad8')
+sha256sums=('6e562f3ca365b7a7874117bb8a4d50bfbe6a076817a569d09323e366e87385fe')
 
 build() {
     cd "${srcdir}/${pkgname}-${pkgver}"
