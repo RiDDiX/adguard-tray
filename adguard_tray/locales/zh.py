@@ -847,8 +847,6 @@ STRINGS: dict[str, str] = {
         "仅影响使用 DoH 或 DoT 的浏览器。选择“关闭”会让它们绕过 AdGuard 的 DNS 过滤。",
     "Open AdGuard Tray":
         "打开 AdGuard Tray",
-    "Open exceptions":
-        "打开例外",
     "Open folder":
         "打开文件夹",
     "Open release page":

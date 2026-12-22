@@ -36,7 +36,6 @@ from PyQt6.QtWidgets import (
 
 from . import i18n, theme, ui
 from .i18n import _t
-from .manager_window import PAGE_EXCEPTIONS
 from .ui import Page
 
 logger = logging.getLogger(__name__)
@@ -808,14 +807,7 @@ class ActivityTab(Page):
             button.setAccessibleName(text)
 
     def _add_rule(self, allow: bool) -> None:
-        from ._allowlist import (
-            add_rule_line,
-            domain_to_rule,
-            is_valid_domain,
-            load_user_rules,
-            normalize_host,
-            save_user_rules,
-        )
+        from ._allowlist import is_valid_domain, normalize_host, set_domain_rule
 
         if not self._domain:
             return
@@ -827,32 +819,12 @@ class ActivityTab(Page):
             self.banner.show_message(_t("Not a valid domain: {}", self._domain), "warning")
             return
 
-        if allow:
-            try:
-                domains, other = load_user_rules()
-            except (OSError, ValueError) as exc:
-                self.banner.show_message(_t("Could not add the rule."), "danger", details=str(exc))
-                return
-            if domain in domains:
-                ok, err = True, ""
-            else:
-                ok, err = save_user_rules(domains + [domain], other, loaded=domains)
-            rule = domain_to_rule(domain)
-        else:
-            rule = f"||{domain}^"
-            ok, err = add_rule_line(rule)
-
+        ok, rule = set_domain_rule(domain, allow)
         if not ok:
-            self.banner.show_message(_t("Could not add the rule."), "danger", details=err)
+            self.banner.show_message(_t("Could not add the rule."), "danger", details=rule)
             return
-        text = _t("Added rule: {}", rule) + "\n" + self.ctx.restart_adguard()
-        if allow:
-            self.banner.show_message(text, "success", action=_t("Open exceptions"),
-                                     callback=lambda: self.ctx.navigate(PAGE_EXCEPTIONS),
-                                     timeout_ms=5000)
-        else:
-            self.banner.show_message(text, "success", timeout_ms=5000)
-
+        self.banner.show_message(_t("Added rule: {}", rule) + "\n" + self.ctx.restart_adguard(),
+                                 "success", timeout_ms=5000)
 
 
 def _row_of(request) -> dict:

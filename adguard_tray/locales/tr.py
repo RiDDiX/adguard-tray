@@ -829,8 +829,6 @@ STRINGS: dict[str, str] = {
         "Yalnızca DoH veya DoT kullanan tarayıcıları etkiler. “Kapalı” seçeneğinde bu tarayıcılar AdGuard'ın DNS filtrelemesini atlayabilir.",
     "Open AdGuard Tray":
         "AdGuard Tray'i aç",
-    "Open exceptions":
-        "İstisnaları aç",
     "Open folder":
         "Klasörü aç",
     "Open release page":

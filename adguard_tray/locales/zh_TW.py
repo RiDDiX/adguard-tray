@@ -829,8 +829,6 @@ STRINGS: dict[str, str] = {
         "僅影響使用 DoH 或 DoT 的瀏覽器。設為「關閉」時，這些瀏覽器可繞過 AdGuard 的 DNS 過濾。",
     "Open AdGuard Tray":
         "開啟 AdGuard Tray",
-    "Open exceptions":
-        "開啟例外",
     "Open folder":
         "開啟資料夾",
     "Open release page":

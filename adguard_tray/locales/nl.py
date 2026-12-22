@@ -829,8 +829,6 @@ STRINGS: dict[str, str] = {
         "Geldt alleen voor browsers die DoH of DoT gebruiken. Met “Uit” omzeilen ze de DNS-filtering van AdGuard.",
     "Open AdGuard Tray":
         "AdGuard Tray openen",
-    "Open exceptions":
-        "Uitzonderingen openen",
     "Open folder":
         "Map openen",
     "Open release page":

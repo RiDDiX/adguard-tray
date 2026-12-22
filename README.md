@@ -240,6 +240,12 @@ requested, most traffic and most-hit rules; and a searchable request list.
 Click a domain in any list to drill into it, and allow or block the selected
 domain straight from the table.
 
+*Allow* writes `@@||domain^$important` to AdGuard's `user.txt`, *Block* writes
+`||domain^`, and each one removes the opposite rule for that domain. Neither is
+listed on the Website exceptions page: that page turns filtering off for a
+website you open, while these rules are about requests to a domain, whichever
+site makes them.
+
 The range selector covers the last 24 hours, 7 days, 30 days and all time.
 
 ### Where the numbers come from

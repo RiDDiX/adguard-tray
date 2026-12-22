@@ -829,8 +829,6 @@ STRINGS: dict[str, str] = {
         "DoH 또는 DoT를 사용하는 브라우저에만 적용됩니다. “사용 안 함”으로 설정하면 브라우저가 AdGuard의 DNS 필터링을 우회합니다.",
     "Open AdGuard Tray":
         "AdGuard Tray 열기",
-    "Open exceptions":
-        "예외 열기",
     "Open folder":
         "폴더 열기",
     "Open release page":

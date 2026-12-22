@@ -11,9 +11,11 @@ import tempfile
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from .stats import data_dir
+
 logger = logging.getLogger(__name__)
 
-USER_RULES_FILE = Path.home() / ".local" / "share" / "adguard-cli" / "user.txt"
+USER_RULES_FILE = data_dir() / "user.txt"
 
 ALLOWLIST_RE = re.compile(r"^@@\|\|(.+?)\^\$important,document\s*$")
 _DOMAIN_RE = re.compile(
@@ -94,28 +96,35 @@ def domain_to_rule(domain: str) -> str:
     return f"@@||{domain}^$important,document"
 
 
-def add_rule_line(rule: str) -> tuple[bool, str]:
-    """Append a raw filter rule to user.txt, keeping every existing line.
+def set_domain_rule(domain: str, allow: bool) -> tuple[bool, str]:
+    """Allow or block one host in user.txt; returns (ok, rule or error).
 
-    save_user_rules() rewrites the file from the allowlist it manages, so a
-    plain blocking rule has to be appended separately.
+    The opposite rule for the same host goes, because an $important exception
+    would beat the block. Every other line stays. The allow rule has no
+    $document: that one only covers pages opened on the host itself, while the
+    Activity page lists requests other sites make to it.
     """
+    allow_rule, block_rule = f"@@||{domain}^$important", f"||{domain}^"
+    rule = allow_rule if allow else block_rule
+    opposite = {block_rule} if allow else {allow_rule, domain_to_rule(domain)}
     try:
         # utf-8-sig: an editor's BOM would otherwise hide the first rule.
         existing = USER_RULES_FILE.read_text(encoding="utf-8-sig") if USER_RULES_FILE.exists() else ""
     except (OSError, ValueError) as exc:
         logger.warning("Could not read user rules: %s", exc)
         return False, str(exc)
-    lines = existing.splitlines()
-    if any(line.strip() == rule for line in lines):
-        return True, ""
-    lines.append(rule)
+    before = existing.splitlines()
+    lines = [line for line in before if line.strip().lower() not in opposite]
+    if not any(line.strip().lower() == rule for line in lines):
+        lines.append(rule)
+    if lines == before:
+        return True, rule
     try:
         write_atomic(USER_RULES_FILE, "\n".join(lines) + "\n")
     except OSError as exc:
         logger.error("Failed to add rule: %s", exc)
         return False, str(exc)
-    return True, ""
+    return True, rule
 
 
 def load_user_rules() -> tuple[list[str], list[str]]:
