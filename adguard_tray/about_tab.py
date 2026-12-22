@@ -1,6 +1,8 @@
 """About – AdGuard Tray and AdGuard CLI (version, updates, filters) and the licence."""
 
+import importlib
 import logging
+import pkgutil
 import re
 import shutil
 
@@ -8,6 +10,7 @@ from PyQt6.QtCore import QProcess, Qt, QThread, QUrl, pyqtSignal
 from PyQt6.QtGui import QDesktopServices
 from PyQt6.QtWidgets import QApplication, QComboBox, QMessageBox, QPushButton, QWidget
 
+from . import __path__ as _package_path
 from . import __version__
 from .cli import AdGuardStatus, mask_license
 from .i18n import _t
@@ -18,6 +21,13 @@ from .worker import FnWorker
 logger = logging.getLogger(__name__)
 
 PROJECT_URL = f"https://github.com/{REPO}"
+
+
+def _load_all_modules() -> None:
+    """Import what is still unloaded: after a self-update a lazy import would
+    read the new version's file into the old process."""
+    for module in pkgutil.iter_modules(_package_path):
+        importlib.import_module(f"{__package__}.{module.name}")
 
 
 def _channel_label(channel: str) -> str:
@@ -417,6 +427,7 @@ class AboutTab(Page):
     def _do_app_install(self) -> None:
         if self._release is None:
             return
+        _load_all_modules()
         self._set_app_result(_t("Installing update…"))
         self._set_app_busy(True)
         self._start(_SelfUpdateWorker(self._release), self._on_app_installed)
@@ -428,8 +439,7 @@ class AboutTab(Page):
             return
         self.btn_app_install.hide()
         self.btn_app_restart.show()     # for "Later", or when the restart has to wait
-        # The running process still holds the old modules; anything imported
-        # lazily from here on would mix versions.
+        # Until the restart the running process keeps using the old modules.
         box = QMessageBox(self)
         box.setWindowTitle(_t("Application update"))
         box.setText(msg)
