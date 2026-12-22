@@ -37,8 +37,9 @@ _TS_RE = re.compile(r"^(\d{2})\.(\d{2})\.(\d{4}) (\d{2}):(\d{2}):(\d{2})\.(\d{1,
 # every column. Demanding whitespace after the closing quote makes such a line
 # fail here instead of producing plausible-looking nonsense.
 _QUOTED_RE = re.compile(r'^"([^"]*)"\s+')
-_BYTES_RE = re.compile(r"^(\d+)b$")
-_MS_RE = re.compile(r"^(\d+)ms$")
+# At most 15 digits (1 PB): one number past 64 bits would fail SQLite's insert for the whole batch.
+_BYTES_RE = re.compile(r"^(\d{1,15})b$")
+_MS_RE = re.compile(r"^(\d{1,15})ms$")
 _RULE_SEP = " -- "
 
 # Placeholders adguard-cli writes when no rule matched.
@@ -60,7 +61,7 @@ _MODIFIED_FLAGS = frozenset({"MODIFIED_CONTENT", "MODIFIED_META"})
 
 _METHOD_RE = re.compile(r"^[A-Z]{3,10}$")
 _STATUS_RE = re.compile(r"^[1-5]\d\d$")
-_FILTER_ID_RE = re.compile(r"^ID=(\d+)$")
+_FILTER_ID_RE = re.compile(r"^ID=(\d{1,15})$")
 _COUNT_RE = re.compile(r"^\d+$")
 
 # Field 1 escapes spaces as "\ "; nothing else is escaped.

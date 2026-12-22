@@ -17,6 +17,7 @@ Nothing here is authoritative about the proxy – it only preserves what the log
 said before adguard-cli deletes it.
 """
 
+import contextlib
 import logging
 import os
 import sqlite3
@@ -116,6 +117,10 @@ def _connect(path: Path | None = None) -> sqlite3.Connection:
     """
     target = path or DB_PATH
     target.parent.mkdir(parents=True, exist_ok=True)
+    # Browsing history: owner only. SQLite gives its -wal and -shm files the same mode.
+    with contextlib.suppress(OSError):  # a location that cannot be used is connect()'s error to report
+        target.touch(mode=0o600)
+        target.chmod(0o600)
     connection = sqlite3.connect(target, timeout=10)
     connection.execute("PRAGMA journal_mode=WAL")   # readers never wait for the writer
     connection.execute("PRAGMA synchronous=NORMAL")
