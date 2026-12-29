@@ -37,6 +37,7 @@ from PyQt6.QtWidgets import (
 from . import i18n, theme, ui
 from .i18n import _t
 from .ui import Page
+from .worker import FnWorker
 
 logger = logging.getLogger(__name__)
 
@@ -99,21 +100,6 @@ class _ActivityWorker(QThread):
             data["problem"] = str(exc)
             data["fallback"] = _tail_fallback()
         self.done.emit(data)
-
-
-class _ResetWorker(QThread):
-    """Deletes the stored history. It waits for any ingest that holds the
-    store's lock (the Overview reads the log too), so not on the GUI thread."""
-    done = pyqtSignal(bool, str)
-
-    def run(self):
-        from . import store
-        try:
-            ok, error = store.reset()
-        except Exception as exc:
-            logger.exception("Resetting the history failed")
-            ok, error = False, str(exc)
-        self.done.emit(ok, error)
 
 
 def _describe_problem(error: str) -> str:
@@ -773,7 +759,9 @@ class ActivityTab(Page):
             return
         self._set_busy(True)
         self._again = False
-        worker = _ResetWorker()
+        from . import store
+        # It waits for any ingest that holds the store's lock (the Overview reads the log too).
+        worker = FnWorker(store.reset)
         worker.done.connect(self._on_reset)
         self._workers.append(worker)
         worker.start()

@@ -44,7 +44,12 @@ _STOPPED_RE = re.compile(r"\b(is not running|has been stopped)\b")
 # Printed with exit 0. A start while running prints it too, but nothing is wrong then.
 _START_FAILED_RE = re.compile(
     r"^failed to start (?:the adguard )?proxy server\b(?!: it is already running).*", re.IGNORECASE | re.MULTILINE)
+# Failures that admin rights don't fix: not configured, not licensed, licence server out of reach.
+_SETUP_NEEDED_RE = re.compile(
+    r"adguard-cli configure|need to activate an adguard license|error while checking license status", re.IGNORECASE)
 _CLI_ERROR_PREFIX_RE = re.compile(r"^error(?::|$)", re.IGNORECASE)
+# The full help the CLI prints after some errors; it starts with the program's name on a line of its own.
+_HELP_RE = re.compile(r"^adguard-cli\s*$", re.MULTILINE)
 
 
 def _strip_ansi(text: str) -> str:
@@ -92,7 +97,7 @@ def _cli_error(err: str, out: str) -> str:
     # The CLI may print its reason on stdout and a generic error on stderr,
     # and every caller adds its own "Error:" frame.
     lines = dict.fromkeys(
-        line for s in (err, out) for raw in s.splitlines()
+        line for s in (err, out) for raw in _HELP_RE.split(s, maxsplit=1)[0].splitlines()
         if (line := _CLI_ERROR_PREFIX_RE.sub("", raw.strip(), count=1).strip())
     )
     return _clip("\n".join(lines))
@@ -256,12 +261,14 @@ class AdGuardCLI:
         if code != 0 and err:
             # e.g. an unreadable proxy.yaml: show it instead of a silent "stopped".
             # A known systemd state stays, the restart guards rely on INACTIVE.
-            if err != self._last_status_error:
-                logger.warning("adguard-cli status failed (exit %d): %s", code, _clip(err))
-            self._last_status_error = err
+            # The reason may be on stdout, with only the help on stderr.
+            message = _cli_error(out, err)
+            if message != self._last_status_error:
+                logger.warning("adguard-cli status failed (exit %d): %s", code, message)
+            self._last_status_error = message
             status = AdGuardStatus.ERROR if fallback.status == AdGuardStatus.UNKNOWN else fallback.status
             # An active unit is evidence; only a down or unknown one leaves the call without an answer.
-            return (StatusResult(status, _cli_error(err, ""), proxy_port, filtering_enabled),
+            return (StatusResult(status, message, proxy_port, filtering_enabled),
                     fallback.status != AdGuardStatus.ACTIVE)
         return StatusResult(fallback.status, out or _cli_error(err, ""), proxy_port, filtering_enabled), False
 
@@ -418,6 +425,9 @@ class AdGuardCLI:
         if code == -1:
             # Binary missing – pkexec would only raise pointless prompts.
             return False, err, first_error
+        if _SETUP_NEEDED_RE.search(first_error):
+            logger.error("adguard-cli %s failed: %s", cmd, _log_text(first_error))
+            return False, first_error, first_error
 
         logger.info("Direct %s failed (exit %d): %s – trying pkexec", cmd, code, _log_text(err or out))
 
@@ -452,14 +462,11 @@ class AdGuardCLI:
 
         # Attempt 3: pkexec systemctl
         # Skipped after the unit path: it already asked systemd, a second ask is a second prompt.
-        systemctl_cmd = None if self._unit_tried else {"start": "start", "stop": "stop", "restart": "restart"}.get(cmd)
-        if systemctl_cmd:
-            code3, out3, err3 = _run(
-                ["pkexec", "systemctl", systemctl_cmd, "adguard-cli"], timeout=60
-            )
+        if not self._unit_tried:
+            code3, out3, err3 = _run(["pkexec", "systemctl", cmd, "adguard-cli"], timeout=60)
             if code3 == 0:
-                logger.info("systemctl %s adguard-cli succeeded (pkexec)", systemctl_cmd)
-                return True, _t("AdGuard via systemctl {} ok", systemctl_cmd), first_error
+                logger.info("systemctl %s adguard-cli succeeded (pkexec)", cmd)
+                return True, _t("AdGuard via systemctl {} ok", cmd), first_error
             if code3 == 126:
                 return False, _t("Authentication cancelled"), ""
             if code3 == 127:
@@ -673,7 +680,7 @@ class AdGuardCLI:
 
         def install(source: str) -> tuple[bool, str]:
             return self._simple(["userscripts", "install", source], _t("Userscript installed"),
-                                _t("Installation failed"), f"install_userscript({_log_url(url)})", timeout=30)
+                                _t("Installation failed"), f"install_userscript({_log_url(url)})")
 
         # The CLI first: a probe would cost every install a GET and consume one-time URLs.
         first = install(url)
@@ -708,7 +715,7 @@ class AdGuardCLI:
         if title:
             args += ["--title", title]
         return self._simple(args, _t("DNS filter installed"), _t("Installation failed"),
-                            f"install_dns_filter({_log_url(url)})", timeout=30)
+                            f"install_dns_filter({_log_url(url)})")
 
     def remove_dns_filter(self, filter_id: int) -> tuple[bool, str]:
         return self._simple(["dns", "filters", "remove", str(filter_id)], _t("DNS filter {} removed", filter_id),
@@ -748,7 +755,7 @@ class AdGuardCLI:
         if title:
             args += ["--title", title]
         return self._simple(args, _t("Filter installed"), _t("Installation failed"),
-                            f"install_filter_ext({_log_url(url)})", timeout=30)
+                            f"install_filter_ext({_log_url(url)})")
 
     # ── Config (adguard-cli config get/set) ───────────────────────────────
 
@@ -790,23 +797,21 @@ class AdGuardCLI:
         if firefox_profile:
             args += ["--firefox-profile", firefox_profile]
         return self._simple(args, _t("Certificate generated"), _t("Certificate generation failed"),
-                            "generate_cert", timeout=60, stdin_data="yes\n")
+                            "generate_cert", stdin_data="yes\n")
 
     # ── Export / Import ───────────────────────────────────────────────────
 
     def export_logs(self, output_dir: str = "") -> tuple[bool, str]:
         args = ["export-logs"] + (["-o", output_dir] if output_dir else [])
-        return self._simple(args, _t("Logs exported"), _t("Log export failed"), "export_logs",
-                            timeout=60)
+        return self._simple(args, _t("Logs exported"), _t("Log export failed"), "export_logs")
 
     def export_settings(self, output_dir: str = "") -> tuple[bool, str]:
         args = ["export-settings"] + (["-o", output_dir] if output_dir else [])
-        return self._simple(args, _t("Settings exported"), _t("Settings export failed"), "export_settings",
-                            timeout=60)
+        return self._simple(args, _t("Settings exported"), _t("Settings export failed"), "export_settings")
 
     def import_settings(self, input_path: str) -> tuple[bool, str]:
         return self._simple(["import-settings", "-i", input_path], _t("Settings imported"),
-                            _t("Settings import failed"), "import_settings", timeout=60)
+                            _t("Settings import failed"), "import_settings")
 
     # ── Update / Speed ────────────────────────────────────────────────────
 

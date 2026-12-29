@@ -1,4 +1,4 @@
-# adguard-cli (seen in 1.5.1) does not follow redirects; remove the relay once it does.
+# adguard-cli (seen in 1.5.1 and 1.5.3) does not follow redirects; remove the relay once it does.
 
 import contextlib
 import http.server

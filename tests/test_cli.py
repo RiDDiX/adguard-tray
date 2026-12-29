@@ -285,6 +285,49 @@ def test_privileged_command_pkexec_exit_stops_fallbacks(monkeypatch, code, expec
     assert [c[0] for c in calls] == ["adguard-cli", "pkexec"]
 
 
+# What adguard-cli 1.5.3 prints (exit 1) before it is set up.
+HELP = "adguard-cli\n  CLI for controlling AdGuard\n  Commands:\n    activate   Activate an AdGuard license"
+NO_CONFIG = "Can't open configuration YAML file\nPlease run `adguard-cli configure` to configure AdGuard CLI"
+NO_LICENSE = "You need to activate an AdGuard license to use this command"
+NO_SERVER = "Error while checking license status: Unable to connect, please check your internet connection"
+SETUP = [((1, NO_CONFIG, ""), NO_CONFIG), ((1, "", f"{NO_LICENSE}\n{HELP}"), NO_LICENSE),
+         ((1, NO_SERVER, HELP), NO_SERVER)]
+
+
+@pytest.mark.parametrize("cmd", ["start", "restart"])
+@pytest.mark.parametrize("result, reason", SETUP)
+def test_missing_setup_never_asks_for_a_password(monkeypatch, cmd, result, reason):
+    calls = []
+
+    def run(args, timeout=15, stdin_data=None):
+        calls.append(args)
+        return result
+
+    monkeypatch.setattr(cli, "_run", _unit_disabled(run))
+    assert getattr(cli.AdGuardCLI(), cmd)() == (False, reason)
+    assert calls == [["adguard-cli", cmd]]
+
+
+def test_help_text_alone_does_not_count_as_missing_setup(monkeypatch):
+    calls = []
+
+    def run(args, timeout=15, stdin_data=None):
+        calls.append(args[0])
+        return 1, "", f"no privileges\n{HELP}"
+
+    monkeypatch.setattr(cli, "_run", _unit_disabled(run))
+    assert cli.AdGuardCLI().start() == (False, "no privileges")
+    assert calls == ["adguard-cli", "pkexec", "pkexec"]
+
+
+@pytest.mark.parametrize("result, reason", SETUP[1:])
+def test_status_error_is_the_reason_without_the_help(fake_run, result, reason):
+    _, results = fake_run
+    results[0] = result
+    status = cli.AdGuardCLI().get_status()
+    assert (status.status, status.message) == (cli.AdGuardStatus.ERROR, reason)
+
+
 def test_run_timeout_kills_child(monkeypatch):
     procs = []
 
@@ -394,7 +437,7 @@ def test_simple_signal_crash_is_logged(fake_run, caplog):
     assert "crashed" in errors[0]
 
 
-def test_install_userscript_uses_30s_timeout_for_both_attempts(monkeypatch):
+def test_install_userscript_uses_the_default_timeout_for_both_attempts(monkeypatch):
     timeouts = []
 
     def run(args, timeout=15, stdin_data=None):
@@ -405,7 +448,7 @@ def test_install_userscript_uses_30s_timeout_for_both_attempts(monkeypatch):
     monkeypatch.setattr(cli, "_userscript_source",
                         lambda url: contextlib.nullcontext("http://127.0.0.1:1/x.user.js"))
     assert not cli.AdGuardCLI().install_userscript(URL)[0]
-    assert timeouts == [30, 30]
+    assert timeouts == [60, 60]
 
 
 @pytest.mark.parametrize("result, expected", [

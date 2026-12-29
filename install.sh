@@ -27,7 +27,9 @@ if [[ "${1:-}" == "--uninstall" ]]; then
     rm -f "${XDG_CONFIG_HOME:-$HOME/.config}/autostart/adguard-tray.desktop"
     update-desktop-database "${DESKTOP_DIR}" 2>/dev/null || true
     info "removed application, launcher, desktop entry and autostart"
-    info "kept: ~/.config/adguard-tray (settings), ~/.local/share/adguard-tray (logs)"
+    info "kept: ~/.config/adguard-tray (settings)"
+    info "kept: ~/.local/share/adguard-tray (logs, browsing activity, backups of AdGuard settings)"
+    info "to delete them too: rm -r ~/.config/adguard-tray ~/.local/share/adguard-tray"
     green "✓ Uninstalled"
     exit 0
 fi
@@ -238,5 +240,5 @@ echo "  Log:        ~/.local/share/adguard-tray/adguard-tray.log"
 echo "  Config:     ~/.config/adguard-tray/config.json"
 echo ""
 echo "  Autostart via KDE System Settings or:"
-echo "  Settings menu in the tray icon → enable Autostart"
+echo "  Tray icon menu → Autostart on login"
 echo ""

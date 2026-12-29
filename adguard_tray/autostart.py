@@ -92,27 +92,11 @@ _DESKTOP_TEMPLATE = """\
 [Desktop Entry]
 Type=Application
 Name=AdGuard Tray
-GenericName=AdGuard CLI Monitor
 Comment=System tray monitor and controller for adguard-cli
-Comment[de]=System tray Überwachung und Steuerung für adguard-cli
-Comment[zh_CN]=adguard-cli 的系统托盘监视器和控制器
-Comment[es]=Monitor y control de adguard-cli en la bandeja del sistema
-Comment[fr]=Moniteur et contrôleur d’adguard-cli dans la zone de notification
-Comment[it]=Monitor e controllo di adguard-cli nel vassoio di sistema
-Comment[ja]=adguard-cliを監視・操作するシステムトレイアプリ
-Comment[ko]=adguard-cli용 시스템 트레이 모니터 및 컨트롤러
-Comment[nl]=Monitor en bediening voor adguard-cli in het systeemvak
-Comment[pl]=Monitorowanie i sterowanie adguard-cli z tacki systemowej
-Comment[pt_BR]=Monitor e controle do adguard-cli na bandeja do sistema
-Comment[ru]=Мониторинг и управление adguard-cli из системного лотка
-Comment[tr]=adguard-cli için sistem tepsisi izleme ve denetim aracı
-Comment[uk]=Монітор і керування adguard-cli у системному лотку
-Comment[zh_TW]=adguard-cli 的系統匣監控與控制工具
 Exec={exec}
 TryExec={tryexec}
 Icon=security-high
 Categories=Network;Security;System;
-Keywords=adguard;dns;privacy;security;ad-blocker;filter;
 StartupNotify=false
 X-GNOME-Autostart-enabled=true
 """

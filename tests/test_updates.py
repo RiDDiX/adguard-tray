@@ -1,6 +1,7 @@
 import io
 import os
 import tarfile
+from types import SimpleNamespace
 
 import pytest
 
@@ -90,3 +91,44 @@ def test_check_update_hint_for_a_local_install(install, monkeypatch, capsys):
     monkeypatch.setattr(updates, "detect_install", lambda: install)
     assert main._run_update(install=False) == 0
     assert "adguard-tray --update" in capsys.readouterr().out
+
+
+def _link(name, target):
+    info = tarfile.TarInfo(name)
+    info.type, info.linkname = tarfile.SYMTYPE, target
+    return info
+
+
+def _file(name, size=0):
+    info = tarfile.TarInfo(name)
+    info.size = size
+    return info
+
+
+@pytest.mark.parametrize("members, accepted", [
+    ([_file("app/a.py", 1)], True),
+    ([_link("app/link", "/tmp")], False),
+    ([_file("../escape.py")], False),
+    ([_file("/etc/escape.py")], False),
+    ([_file("app/a", updates.MAX_EXTRACTED_BYTES), _file("app/b", 1)], False),
+])
+def test_only_plain_files_inside_the_folder_are_unpacked(tmp_path, members, accepted):
+    archive = SimpleNamespace(getmembers=lambda: members)
+    assert (updates._check_members(archive, tmp_path) == "") is accepted
+
+
+def test_a_refused_archive_writes_nothing(tmp_path):
+    archive = tmp_path / "bad.tar.gz"
+    with tarfile.open(archive, "w:gz") as tar:
+        tar.addfile(_file("app/good.py"))
+        tar.addfile(_file("../escape.py"))
+    assert updates._extract(archive, tmp_path / "src")
+    assert sorted(p.name for p in tmp_path.rglob("*")) == ["bad.tar.gz", "src"]
+
+
+def test_pacman_is_only_looked_for_in_usr_bin(monkeypatch):
+    # Debian's /usr/games/pacman is an arcade game.
+    asked = []
+    monkeypatch.setattr(updates.shutil, "which", lambda name, path=None: asked.append((name, path)))
+    updates.detect_install()
+    assert asked == [("pacman", "/usr/bin")]

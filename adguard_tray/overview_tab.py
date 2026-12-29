@@ -13,7 +13,7 @@ from PyQt6.QtCore import Qt, QThread, pyqtSignal
 from PyQt6.QtWidgets import QGridLayout, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
 
 from . import icons, installer, ui
-from .cli import AdGuardStatus, StatusResult, mask_license
+from .cli import _STOPPED_RE, AdGuardStatus, StatusResult, mask_license
 from .i18n import _t
 from .manager_window import (
     PAGE_ABOUT,
@@ -344,6 +344,9 @@ class OverviewTab(Page):
         elif status == AdGuardStatus.INACTIVE:
             icon, tone, title = icons.icon_inactive(), "warning", _t("Inactive – Protection stopped")
             caption = _t("Ads and trackers are not blocked until you enable protection.")
+            if message and not _STOPPED_RE.search(message.lower()):
+                # Only systemd said "inactive"; the CLI itself failed, e.g. without a licence.
+                caption = message.splitlines()[0][:300]
         elif status == AdGuardStatus.NOT_INSTALLED:
             icon, tone, title = icons.icon_error(), "danger", _t("adguard-cli not found")
             # The CLI's message starts with what the title already says.

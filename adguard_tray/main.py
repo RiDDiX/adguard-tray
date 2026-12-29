@@ -9,8 +9,10 @@ Wayland / platform notes:
   - On X11, classic XEMBED tray is used transparently by Qt.
 """
 
+import importlib
 import logging
 import logging.handlers
+import pkgutil
 import shutil
 import signal
 import sys
@@ -19,6 +21,7 @@ from pathlib import Path
 from PyQt6.QtCore import QLockFile, Qt, QTimer
 from PyQt6.QtWidgets import QApplication, QMessageBox, QPushButton, QSystemTrayIcon
 
+from . import __path__ as _package_path
 from . import installer
 from .cli import AdGuardCLI
 from .config import load_config
@@ -55,6 +58,13 @@ def _setup_logging(level: str) -> None:
         print(f"adguard-tray: could not open log file ({exc}); stdout only", file=sys.stderr)
 
     logging.basicConfig(level=numeric, format=fmt, datefmt=datefmt, handlers=handlers)
+
+
+def _load_all_modules() -> None:
+    """Import every page now: once pacman or a self-update has replaced the
+    files, a lazy import would read the new version into this old process."""
+    for module in pkgutil.iter_modules(_package_path):
+        importlib.import_module(f"{__package__}.{module.name}")
 
 
 USAGE = """\
@@ -132,6 +142,7 @@ def main() -> None:
         sys.exit(0)
     # Keep the lock object alive for the app's lifetime
     app._adguard_lock = lock  # type: ignore[attr-defined]
+    _load_all_modules()
 
     # System tray availability is checked but not enforced. Some bars
     # (quickshell, niri's, occasionally waybar) register the SNI host a few

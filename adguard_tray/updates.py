@@ -97,7 +97,8 @@ def detect_install() -> Install:
     root = package_dir().parent
     marker = package_dir() / "main.py"
 
-    pacman = shutil.which("pacman")
+    # Not from PATH: Debian packages an arcade game as /usr/games/pacman.
+    pacman = shutil.which("pacman", path="/usr/bin")
     if pacman:
         try:
             result = subprocess.run([pacman, "-Qoq", str(marker)],

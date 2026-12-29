@@ -1,8 +1,6 @@
 """About – AdGuard Tray and AdGuard CLI (version, updates, filters) and the licence."""
 
-import importlib
 import logging
-import pkgutil
 import re
 import shutil
 
@@ -10,24 +8,16 @@ from PyQt6.QtCore import QProcess, Qt, QThread, QUrl, pyqtSignal
 from PyQt6.QtGui import QDesktopServices
 from PyQt6.QtWidgets import QApplication, QComboBox, QMessageBox, QPushButton, QWidget
 
-from . import __path__ as _package_path
 from . import __version__
 from .cli import AdGuardStatus, mask_license
 from .i18n import _t
 from .ui import Caption, LinkButton, Page, Row, Spinner, ToneLabel, confirm, ignore_idle_wheel, one_line
-from .updates import REPO, Install, update_command
+from .updates import REPO, Install, self_update, update_command
 from .worker import FnWorker
 
 logger = logging.getLogger(__name__)
 
 PROJECT_URL = f"https://github.com/{REPO}"
-
-
-def _load_all_modules() -> None:
-    """Import what is still unloaded: after a self-update a lazy import would
-    read the new version's file into the old process."""
-    for module in pkgutil.iter_modules(_package_path):
-        importlib.import_module(f"{__package__}.{module.name}")
 
 
 def _channel_label(channel: str) -> str:
@@ -103,24 +93,6 @@ class _InstallKindWorker(QThread):
         except Exception:
             logger.exception("Install detection failed")
             self.done.emit(None)
-
-
-class _SelfUpdateWorker(QThread):
-    """Downloads and installs a release into a ~/.local installation."""
-    done = pyqtSignal(bool, str)
-
-    def __init__(self, release):
-        super().__init__()
-        self._release = release
-
-    def run(self):
-        from .updates import self_update
-        try:
-            ok, msg = self_update(self._release)
-        except Exception as exc:
-            logger.exception("Self-update failed")
-            ok, msg = False, str(exc)
-        self.done.emit(ok, msg)
 
 
 class _RefreshWorker(QThread):
@@ -425,12 +397,12 @@ class AboutTab(Page):
             QDesktopServices.openUrl(QUrl(self._release.url))
 
     def _do_app_install(self) -> None:
-        if self._release is None:
+        release = self._release
+        if release is None:
             return
-        _load_all_modules()
         self._set_app_result(_t("Installing update…"))
         self._set_app_busy(True)
-        self._start(_SelfUpdateWorker(self._release), self._on_app_installed)
+        self._start(FnWorker(lambda: self_update(release)), self._on_app_installed)
 
     def _on_app_installed(self, ok: bool, msg: str) -> None:
         self._set_app_busy(False)

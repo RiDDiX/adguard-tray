@@ -76,3 +76,17 @@ def test_caption_names_what_is_filtered(app, tmp_path, monkeypatch, state, capti
     tab._show_status(cli.StatusResult(cli.AdGuardStatus.ACTIVE, f"System-wide automatic filtering is {state}"))
     assert tab.lbl_caption.text() == caption
     sip.delete(tab)
+
+
+@pytest.mark.parametrize("message, caption", [
+    ("The AdGuard proxy server is not running", "Ads and trackers are not blocked until you enable protection."),
+    ("You need to activate an AdGuard license to use this command",
+     "You need to activate an AdGuard license to use this command"),
+])
+def test_inactive_caption_says_why_the_cli_failed(app, tmp_path, monkeypatch, message, caption):
+    monkeypatch.setattr(proxy_settings, "PROXY_YAML", tmp_path / "proxy.yaml")
+    tab = overview_tab.OverviewTab(SimpleNamespace(
+        cli=FakeCLI((True, "")), settings=ProxySettings(), on_status_change=None, navigate=lambda page: None))
+    tab._show_status(cli.StatusResult(cli.AdGuardStatus.INACTIVE, message))
+    assert tab.lbl_caption.text() == caption
+    sip.delete(tab)
