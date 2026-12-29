@@ -34,3 +34,23 @@ def test_import_says_whether_the_backup_and_the_import_worked(app, tmp_path, mon
     assert expected in tab.banner.text.text()
     assert bool(restarts) is import_.startswith("Imported")
     tab.deleteLater()
+
+
+@pytest.mark.parametrize("names, accepted", [
+    (["proxy.yaml", "agflm_standard.db", "filters.yaml", "config.txt"], True),
+    (["proxy.yaml", "agflm_standard.db", "config.txt"], True),  # exported with no filter installed
+    (["proxy.yaml", "app.log", "proxy.log", "config.txt"], False),  # a logs export
+])
+def test_import_only_takes_settings_exports(app, tmp_path, monkeypatch, names, accepted):
+    archive = tmp_path / "export.zip"
+    with zipfile.ZipFile(archive, "w") as z:
+        for name in names:
+            z.writestr(name, "")
+    asked = []
+    monkeypatch.setattr(diagnostics_tab.QFileDialog, "getOpenFileName", lambda *args, **kw: (str(archive), ""))
+    monkeypatch.setattr(diagnostics_tab.ui, "confirm", lambda *args: asked.append(1))
+    tab = diagnostics_tab.DiagnosticsTab(SimpleNamespace(cli=None))
+    tab._import_settings()
+    assert bool(asked) is accepted
+    assert ("is not a settings export" in tab.banner.text.text()) is not accepted
+    tab.deleteLater()

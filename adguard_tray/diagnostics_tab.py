@@ -152,8 +152,9 @@ class DiagnosticsTab(Page):
             self.banner.show_message(_t("Could not read {}", path), "danger", details=str(exc))
             return
         # A logs export has the same file name and imports "successfully" too,
-        # leaving a partial install behind.
-        if not any(name.rsplit("/", 1)[-1] == "filters.yaml" for name in names):
+        # leaving a partial install behind. filters.yaml is missing when no
+        # filter was installed.
+        if {"filters.yaml", "agflm_standard.db"}.isdisjoint(name.rsplit("/", 1)[-1] for name in names):
             self.banner.show_message(_t("{} is not a settings export. Choose a file saved with "
                                         "Export under AdGuard settings.", Path(path).name), "warning")
             return
