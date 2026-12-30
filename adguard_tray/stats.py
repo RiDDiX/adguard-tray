@@ -104,8 +104,12 @@ class Request:
 
     @property
     def overhead(self) -> bool:
-        """AdGuard's own traffic, or an opened tunnel: what goes through it gets a line of its own."""
-        return self.app == "internal_proxy_client" or (
+        """AdGuard's own traffic, or an opened tunnel: what goes through it gets a line of its own.
+
+        IQUIC is such a tunnel for HTTP/3. With HTTP/3 filtering off it is BLOCKED without
+        a rule, and the browser's retry over HTTP/2 gets the line.
+        """
+        return self.app == "internal_proxy_client" or (self.protocol == "IQUIC" and not self.rule) or (
             self.method == "CONNECT" and not self.url and self.status == 200 and self.verdict == "NONE")
 
 

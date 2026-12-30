@@ -112,6 +112,11 @@ def test_tunnel_openers_and_adguards_own_traffic_are_not_requests(tmp_path, log,
         '"internal_proxy_client" HTTP2 GET https://h9.example/f.txt - 200 xhr NONE 0 - 1.2.3.4:443 9b 6ms -- ',
         '"manual_proxy" HTTP1 CONNECT - - 502 any NONE 0 - - 96935b 16ms -- ',
         '"manual_proxy" HTTP1 CONNECT - - 200 any BLOCKED 0 ID=2 - 58b 2ms -- ||h3.example^',
+        '"firefox" HTTP3 GET https://h4.example/ - 200 subdocument NONE 0 - 1.2.3.4:443 4232b 195ms -- ',
+        '"firefox" IQUIC - h4.example - - any NONE 0 - 1.2.3.4:443 1451763b 274ms -- ',
+        '"firefox" IQUIC - h5.example - - any BLOCKED 0 - 1.2.3.4:443 0b 0ms -- ',
+        '"firefox" IQUIC - h6.example - - any BLOCKED 1 ID=2 1.2.3.4:443 0b 0ms -- ||h6.example^',
     )))
     result = ingest()
-    assert (result.added, result.unparsed) == (3, 0)     # the site, the failed tunnel, the blocked one
+    # the site, the failed tunnel, the blocked one, the HTTP/3 request, the QUIC connection a rule blocked
+    assert (result.added, result.unparsed) == (5, 0)

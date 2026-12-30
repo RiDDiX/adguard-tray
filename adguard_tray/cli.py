@@ -42,8 +42,10 @@ _VERSION_RE = re.compile(r"AdGuard CLI[^\d\n]*?(\d+(?:\.\d+)+(?:[-+]\w+(?:[.+-]\
 _RUNNING_RE = re.compile(r"\b(is running|has started)\b")
 _STOPPED_RE = re.compile(r"\b(is not running|has been stopped)\b")
 # Printed with exit 0. A start while running prints it too, but nothing is wrong then.
+# Auto mode without its root helper: the next line holds the command that sets it up.
 _START_FAILED_RE = re.compile(
-    r"^failed to start (?:the adguard )?proxy server\b(?!: it is already running).*", re.IGNORECASE | re.MULTILINE)
+    r"^failed to start (?:the adguard )?proxy server\b(?!: it is already running).*"
+    r"|^automatic mode requires root helper to have suid bit set.*(?:\n.*)?", re.IGNORECASE | re.MULTILINE)
 # Failures that admin rights don't fix: not configured, not licensed, licence server out of reach.
 _SETUP_NEEDED_RE = re.compile(
     r"adguard-cli configure|need to activate an adguard license|error while checking license status", re.IGNORECASE)

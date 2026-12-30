@@ -947,12 +947,16 @@ def test_every_module_uses_the_cli_data_folder(tmp_path, env, folder):
 
 PORT_BUSY = ("Failed to start proxy server: Failed to create manual proxy: "
              "Listen failed on addr 127.0.0.1:3129 (Address in use)")
+NO_ROOT_HELPER = ("Automatic mode requires root helper to have suid bit set\n"
+                  "Please run `sudo '/opt/adguard-cli/adguard_root_helper' -s` to set it")
 
 
 @pytest.mark.parametrize("cmd", ["start", "restart"])
 @pytest.mark.parametrize("text, reason", [
     (f"\x1b[2K\x1b[90mWARN updateApps: The app\n\x1b[39;49m{PORT_BUSY}", PORT_BUSY),
     ("Failed to start the AdGuard proxy server: No certificate",) * 2,
+    ("Automatic mode requires root helper to be set up, do you want to set it up?\n(yes/no): \n" + NO_ROOT_HELPER,
+     NO_ROOT_HELPER),
 ])
 def test_failed_start_with_exit_0_is_a_failure_without_a_prompt(monkeypatch, cmd, text, reason):
     calls = []
